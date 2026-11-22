@@ -554,10 +554,11 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
           !activeWorkerService.clientCompletedAt && (
           <ActiveServiceQuickCard
             service={activeWorkerService}
+            arrivalTrackingEnabled={visible !== false}
             counterpartName={activeWorkerService.client?.name}
             onChat={() => setActiveChatService(activeWorkerService)}
-            onArrive={() => arriveServiceMutation.mutate(
-              { id: activeWorkerService.id },
+            onArrive={(location) => arriveServiceMutation.mutate(
+              { id: activeWorkerService.id, location },
               {
                 onSuccess: () => {
                   toast.success("Llegada registrada. El trabajo comenzará automáticamente en 10 minutos.");

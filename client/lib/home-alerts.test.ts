@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { getHomeAlertKey, selectCurrentHomeAlerts } from "./home-alerts";
+import {
+  getHomeAlertKey,
+  getPaymentAlertChatPath,
+  isHomeAlertSuppressed,
+  selectCurrentHomeAlerts,
+} from "./home-alerts";
 
 const cancellationFlow = [
   { id: 101, relatedId: 42, createdAt: "2026-09-01T14:00:00.000Z", title: "Servicio cancelado" },
@@ -43,3 +48,13 @@ assert.deepEqual(
 
 assert.equal(getHomeAlertKey(cancellationFlow[0]), "service:42");
 assert.equal(getHomeAlertKey({ id: 999 }), "notification:999");
+
+assert.equal(isHomeAlertSuppressed("payment", true), true);
+assert.equal(isHomeAlertSuppressed("payment", false), false);
+assert.equal(isHomeAlertSuppressed("service_cancelled", true), false);
+
+assert.equal(getPaymentAlertChatPath(88), "/mis-trabajos?chatServiceId=88");
+assert.equal(getPaymentAlertChatPath("88"), "/mis-trabajos?chatServiceId=88");
+assert.equal(getPaymentAlertChatPath(null), null);
+assert.equal(getPaymentAlertChatPath(0), null);
+assert.equal(getPaymentAlertChatPath("not-a-service"), null);

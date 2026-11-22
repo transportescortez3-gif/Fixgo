@@ -2,7 +2,13 @@ import { useEffect, useState, useCallback } from "react";
 import { X, AlertTriangle, UserX, CheckCircle2, ArrowRight, MessageCircle, Receipt } from "lucide-react";
 import { getSocket } from "@/hooks/use-socket";
 import { Link } from "wouter";
-import { getHomeAlertKey, selectCurrentHomeAlerts, type HomeAlertRecord } from "@/lib/home-alerts";
+import {
+  getHomeAlertKey,
+  getPaymentAlertChatPath,
+  isHomeAlertSuppressed,
+  selectCurrentHomeAlerts,
+  type HomeAlertRecord,
+} from "@/lib/home-alerts";
 import { useAuth } from "@/hooks/use-auth";
 
 /**
@@ -57,7 +63,7 @@ export default function HomeAlerts({ suppressPaymentAlerts = false }: { suppress
         const currentAlerts = selectCurrentHomeAlerts(
           (list || []).filter(n => (
             ALERT_TYPES.includes(n.type) &&
-            !(suppressPaymentAlerts && n.type === "payment")
+            !isHomeAlertSuppressed(n.type, suppressPaymentAlerts)
           )) as HomeAlertRecord[],
         );
         setAlerts(currentAlerts.filter(alert => (
@@ -121,6 +127,7 @@ export default function HomeAlerts({ suppressPaymentAlerts = false }: { suppress
         const isRejected = alert.type === "proposal_rejected";
         const isCompletion = alert.type === "work_done_confirm";
         const isPayment = alert.type === "payment";
+        const paymentChatPath = isPayment ? getPaymentAlertChatPath(alert.relatedId) : null;
         const isCancellationCharge = alert.type === "cancellation_charge";
         const isAccountWarning = alert.type === "account_warning";
         const alertContent = (
@@ -141,9 +148,9 @@ export default function HomeAlerts({ suppressPaymentAlerts = false }: { suppress
             <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground leading-tight">{alert.title}</p>
               <p className="text-xs text-muted-foreground mt-0.5">{alert.message}</p>
-              {isPayment && (
+              {paymentChatPath && (
                 <Link
-                  href={`/mis-trabajos?chatServiceId=${alert.relatedId ?? ""}`}
+                  href={paymentChatPath}
                   className="inline-flex items-center gap-1 mt-2 rounded-md bg-orange-500 px-2.5 py-1.5 text-xs font-bold text-black hover:bg-orange-400"
                 >
                   Ir al chat <ArrowRight className="w-3.5 h-3.5" />

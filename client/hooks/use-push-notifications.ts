@@ -3,6 +3,10 @@ import { Capacitor } from "@capacitor/core";
 import { useAuth } from "./use-auth";
 import { registerWebPush, isWebPushConfigured } from "@/lib/firebase-messaging";
 import { APP_URL } from "@/lib/app-config";
+import {
+  FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
+  getServiceNotificationPath,
+} from "../../shared/notification-navigation";
 
 function reportPushSetupIssue(code: string) {
   const message = `[push] ${code}`;
@@ -66,6 +70,7 @@ const ACTIVE_PUSH_TYPES = new Set([
   "counter_offer",
   "proposal_rejected",
   "service_accepted",
+  FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
 ]);
 
 // No tocar el bridge de permisos durante el primer render nativo. El release
@@ -98,12 +103,16 @@ async function navigateFromPushData(data: Record<string, any>) {
       });
       if (res.ok) {
         const service = await res.json();
-        if (!INACTIVE_SERVICE_STATUSES.has(service?.status)) {
+        if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
+          window.location.href = getServiceNotificationPath(type, id, service?.status) ?? `/services/${id}`;
+        } else if (!INACTIVE_SERVICE_STATUSES.has(service?.status)) {
           window.location.href = `/services/${id}`;
         }
       }
     } catch {
-      window.location.href = `/services/${id}`;
+      window.location.href = type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE
+        ? getServiceNotificationPath(type, id) ?? `/services/${id}`
+        : `/services/${id}`;
     }
   }
 }

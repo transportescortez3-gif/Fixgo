@@ -1,11 +1,14 @@
 import { ArrowRight, Briefcase, CheckCircle2, Clock3, MapPin, MessageCircle } from "lucide-react";
+import { useServiceArrivalGate } from "@/hooks/use-service-arrival-gate";
+import { hasValidServiceArrival, type ArrivalLocation } from "../../shared/service-arrival-policy";
 
 type ActiveServiceQuickCardProps = {
   service: any;
   counterpartName?: string | null;
   onChat: () => void;
-  onArrive?: () => void;
+  onArrive?: (location: ArrivalLocation) => void;
   arriving?: boolean;
+  arrivalTrackingEnabled?: boolean;
   onStart?: () => void;
   starting?: boolean;
   onGoToJobs?: () => void;
@@ -22,13 +25,20 @@ export default function ActiveServiceQuickCard({
   onChat,
   onArrive,
   arriving = false,
+  arrivalTrackingEnabled = true,
   onStart,
   starting = false,
   onGoToJobs,
 }: ActiveServiceQuickCardProps) {
+  const workStarted = Boolean(service?.workStartedAt);
+  const deadlineMs = service?.freeCancelUntil == null ? null : new Date(service.freeCancelUntil).getTime();
+  const arrivedAtMs = service?.workerArrivedAt == null ? null : new Date(service.workerArrivedAt).getTime();
+  const arrived = hasValidServiceArrival(deadlineMs, arrivedAtMs);
+  const arrivalGate = useServiceArrivalGate(
+    service ?? { id: 0 },
+    Boolean(arrivalTrackingEnabled && service && onArrive && !workStarted && !arrived && ["accepted", "in_progress"].includes(service.status)),
+  );
   if (!service) return null;
-  const workStarted = Boolean(service.workStartedAt);
-  const arrived = Boolean(service.workerArrivedAt);
   const autoStartAt = arrived
     ? new Date(new Date(service.workerArrivedAt).getTime() + 10 * 60_000)
     : null;
@@ -73,7 +83,7 @@ export default function ActiveServiceQuickCard({
           </span>
           {arrived && !workStarted && autoStartAt && (
             <p className="text-[11px] text-sky-300 mt-1">
-              Inicio automático a las {autoStartAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              Llegada confirmada. Puedes iniciar ahora o el trabajo comenzará automáticamente a las {autoStartAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
             </p>
           )}
           {workStarted && service.workStartedAt && (
@@ -117,10 +127,17 @@ export default function ActiveServiceQuickCard({
         <div className="mt-3 space-y-2">
           <button
             type="button"
-            disabled={arriving}
+            disabled={arriving || !arrivalGate.allowed || !arrivalGate.position?.timestamp}
             onClick={(event) => {
               event.stopPropagation();
-              onArrive();
+              const position = arrivalGate.position;
+              if (!arrivalGate.allowed || !position?.timestamp || position.accuracy == null) return;
+              onArrive({
+                lat: position.lat,
+                lng: position.lng,
+                accuracy: position.accuracy,
+                timestamp: position.timestamp,
+              });
             }}
             className="w-full rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-60"
             aria-label={`Llegué al domicilio: ${service.title}`}
@@ -128,8 +145,12 @@ export default function ActiveServiceQuickCard({
             <MapPin className="inline w-4 h-4 mr-1.5" />
             {arriving ? "Registrando llegada…" : "Llegué al domicilio"}
           </button>
-          <p className="text-xs text-muted-foreground">
-            Se te darán 10 minutos para iniciar el trabajo. Si no lo inicias manualmente, se dará por iniciado automáticamente al finalizar el tiempo.
+          <p className="text-xs text-muted-foreground" role="status" aria-live="polite">
+            {arrivalGate.allowed
+              ? "Estás a menos de 250 m del domicilio. Registra tu llegada: desde ahí tienes 10 minutos para iniciar manualmente o esperar el inicio automático."
+              : arrivalGate.reason === "waiting" && arrivalGate.waitingLabel
+                ? `Espera ${arrivalGate.waitingLabel}; el cliente aún puede cancelar sin costo. Todavía no registres tu llegada.`
+                : arrivalGate.message}
           </p>
         </div>
       )}

@@ -5,6 +5,16 @@ export interface HomeAlertRecord {
   [key: string]: unknown;
 }
 
+export function isHomeAlertSuppressed(type: unknown, suppressPaymentAlerts: boolean): boolean {
+  return suppressPaymentAlerts && type === "payment";
+}
+
+export function getPaymentAlertChatPath(relatedId: unknown): string | null {
+  const serviceId = Number(relatedId);
+  if (!Number.isSafeInteger(serviceId) || serviceId <= 0) return null;
+  return `/mis-trabajos?chatServiceId=${serviceId}`;
+}
+
 function getAlertTime(alert: HomeAlertRecord): number {
   if (!alert.createdAt) return 0;
   const timestamp = new Date(alert.createdAt).getTime();

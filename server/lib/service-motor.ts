@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db, servicesTable, usersTable, alertSessionsTable, workerAlertSlotsTable, proposalsTable, workerCategoriesTable, messagesTable, subscriptionPlansTable } from "../db";
 import { userSubscriptionsTable } from "../db/schema/subscriptions";
-import { eq, and, isNull, isNotNull, or, lt, gt, lte, asc, inArray, sql } from "drizzle-orm";
+import { eq, and, isNull, isNotNull, or, lt, gt, gte, lte, asc, inArray, sql } from "drizzle-orm";
 import { emitToWorkers, emitToUser, emitToService, getOnlineUserSet, isAdminInWorkerMode, isClientInWorkerMode } from "./socketio";
 import { createNotification, createNotifications } from "./createNotification";
 import { logger } from "./logger";
@@ -17,6 +17,7 @@ import {
 } from "./alert-recipient-selection";
 import { isWorkerPayoutComplete } from "./worker-eligibility";
 import { finalizeCompletionSideEffects } from "./complete-service";
+import { FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE } from "../../shared/notification-navigation";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Configuración del Motor de Solicitudes (2 fases)
@@ -816,11 +817,15 @@ async function autoStartArrivedServices(now: Date): Promise<void> {
     clientId: servicesTable.clientId,
     workerId: servicesTable.workerId,
     workerArrivedAt: servicesTable.workerArrivedAt,
+    freeCancelUntil: servicesTable.freeCancelUntil,
   })
     .from(servicesTable)
     .where(and(
       inArray(servicesTable.status, ["accepted", "in_progress"]),
       lte(servicesTable.workerArrivedAt, cutoff),
+      isNotNull(servicesTable.freeCancelUntil),
+      lte(servicesTable.freeCancelUntil, now),
+      gte(servicesTable.workerArrivedAt, servicesTable.freeCancelUntil),
       isNull(servicesTable.workStartedAt),
     ));
 
@@ -833,6 +838,9 @@ async function autoStartArrivedServices(now: Date): Promise<void> {
         eq(servicesTable.id, service.id),
         inArray(servicesTable.status, ["accepted", "in_progress"]),
         eq(servicesTable.workerId, service.workerId),
+        isNotNull(servicesTable.freeCancelUntil),
+        lte(servicesTable.freeCancelUntil, now),
+        gte(servicesTable.workerArrivedAt, servicesTable.freeCancelUntil),
         isNull(servicesTable.workStartedAt),
         lte(servicesTable.workerArrivedAt, cutoff),
       ))
@@ -907,7 +915,7 @@ async function notifyExpiredFreeCancelWindows(now: Date): Promise<void> {
           userId: service.workerId,
           title: "Terminó el tiempo de gracia",
           message: "Los 10 minutos se acabó, tienes que dirigirte a Mis Trabajos y tomarte una selfie de seguridad para que inicie el trabajo.",
-          type: "service_accepted",
+          type: FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
           relatedId: service.id,
           targetRole: "worker",
         },
@@ -915,7 +923,7 @@ async function notifyExpiredFreeCancelWindows(now: Date): Promise<void> {
           userId: service.clientId,
           title: "Terminó el tiempo de gracia",
           message: "Se acabaron los 10 minutos, el experto va en camino a tu domicilio.",
-          type: "service_accepted",
+          type: FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
           relatedId: service.id,
           targetRole: "client",
         },

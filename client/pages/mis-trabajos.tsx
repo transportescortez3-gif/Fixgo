@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { useServiceArrivalGate } from "@/hooks/use-service-arrival-gate";
+import { hasValidServiceArrival } from "../../shared/service-arrival-policy";
 import { useSearch } from "wouter";
 import { consumeSecuritySelfieServiceId, parseSecuritySelfieServiceId } from "@/lib/security-selfie-request";
 import { useAuth } from "@/hooks/use-auth";
@@ -677,11 +679,22 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelLoading, setCancelLoading] = useState(false);
-  if (!svc) return null;
-
   const markArrival = async () => {
     try {
-      await arriveMutation.mutateAsync({ id: svc.id });
+      const position = arrivalGate.position;
+      if (!arrivalGate.allowed || !position?.timestamp || position.accuracy == null) {
+        toast.error(arrivalGate.message || "Espera a que el GPS confirme tu llegada al domicilio del cliente.");
+        return;
+      }
+      await arriveMutation.mutateAsync({
+        id: svc.id,
+        location: {
+          lat: position.lat,
+          lng: position.lng,
+          accuracy: position.accuracy,
+          timestamp: position.timestamp,
+        },
+      });
       toast.success("Llegada registrada. Tienes 10 minutos para iniciar el trabajo.");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: getListServicesQueryKey({ workerId: user?.id, limit: 50 }) }),
@@ -749,19 +762,34 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
   // Estado cancelado EFECTIVO: el socket (retainedCancelled) manda aunque el
   // refetch de /proposals/my aún no refleje status=cancelled (o falle). Sin esto,
   // la UI del chat quedaría editable durante la ventana socket→refetch.
-  const effectiveCancelled = svc.status === "cancelled" || !!retainedCancelled;
-  const effectiveStatus = effectiveCancelled ? "cancelled" : svc.status;
+  const effectiveCancelled = svc?.status === "cancelled" || !!retainedCancelled;
+  const effectiveStatus = effectiveCancelled ? "cancelled" : svc?.status ?? "unknown";
 
   // Ventana de cancelación gratis: comienza al confirmar el acuerdo; mientras
   // esté activa, el experto NO ve la dirección y debe esperar antes de salir.
-  const freeCancel = useCountdown(svc.freeCancelUntil);
+  const freeCancel = useCountdown(svc?.freeCancelUntil);
   const freeCancelActive = freeCancel.active && effectiveStatus === "in_progress" && proposal.status === "accepted";
+  const canStartWork = !!svc?.freeCancelUntil && freeCancel.expired && !!svc?.workerArrivedAt;
+  const canMarkWorkDone =
+    !!svc?.freeCancelUntil && freeCancel.expired && !!svc?.workerArrivedAt && !!svc?.workStartedAt;
+  const arrivalIsValid = hasValidServiceArrival(
+    svc?.freeCancelUntil == null ? null : new Date(svc.freeCancelUntil).getTime(),
+    svc?.workerArrivedAt == null ? null : new Date(svc.workerArrivedAt).getTime(),
+  );
+  const canStartAfterValidArrival = canStartWork && arrivalIsValid;
+  const canCompleteAfterValidArrival = canMarkWorkDone && arrivalIsValid;
+  const arrivalGate = useServiceArrivalGate(
+    svc ?? { id: 0 },
+    proposal.status === "accepted" &&
+      ["accepted", "in_progress"].includes(effectiveStatus) &&
+      !!svc && !arrivalIsValid && !svc.workStartedAt,
+  );
   useEffect(() => {
     if (
       !openSecuritySelfie &&
       proposal.status === "accepted" &&
       ["accepted", "in_progress"].includes(effectiveStatus) &&
-      !!svc.freeCancelUntil &&
+      !!svc?.freeCancelUntil &&
       freeCancel.expired &&
       !workerSelfieCompleted
     ) {
@@ -771,7 +799,7 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
     openSecuritySelfie,
     proposal.status,
     effectiveStatus,
-    svc.freeCancelUntil,
+    svc?.freeCancelUntil,
     freeCancel.expired,
     workerSelfieCompleted,
   ]);
@@ -806,6 +834,7 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
   };
 
   const [doneLoading, setDoneLoading] = useState(false);
+  if (!svc) return null;
 
   // El experto marca "Trabajo realizado": el cliente recibe la notificación
   // para confirmar; si no responde en 24 horas, se completa automáticamente.
@@ -887,11 +916,16 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
           <p className="mt-2 text-sm font-semibold">Para finalizar tu trabajo, ve a Mis Trabajos y marca como completado.</p>
         </div>
       )}
-      {svc.workerArrivedAt && !svc.workStartedAt && (
+          {arrivalIsValid && svc.workerArrivedAt && !svc.workStartedAt && (
         <div role="status" className="mx-4 mb-3 rounded-xl border border-sky-400/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
           Llegada registrada. Inicio automático a las {format(new Date(new Date(svc.workerArrivedAt).getTime() + 10 * 60_000), "HH:mm")}.
         </div>
       )}
+          {svc.workerArrivedAt && !arrivalIsValid && !svc.workStartedAt && (
+            <div role="status" className="mx-4 mb-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+              La llegada se registró antes de terminar la espera. Confirma de nuevo tu ubicación al terminar los 10 minutos.
+            </div>
+          )}
 
       {expanded && (
         <div className="px-4 pb-4 border-t border-border/50 pt-3 space-y-2">
@@ -990,32 +1024,36 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
               </Button>
               {proposal.status === "accepted" &&
                 ["accepted", "in_progress"].includes(effectiveStatus) &&
-                !svc.workerArrivedAt &&
+                !arrivalIsValid &&
                 !svc.workStartedAt && (
                 <div className="flex flex-col items-start gap-1">
                   <Button
                     size="sm"
                     className="bg-primary text-primary-foreground"
                     onClick={markArrival}
-                    disabled={arriveMutation.isPending}
+                    disabled={arriveMutation.isPending || !arrivalGate.allowed || !arrivalGate.position?.timestamp}
                   >
                     <MapPin className="w-3.5 h-3.5 mr-1.5" />
                     {arriveMutation.isPending ? "Registrando llegada…" : "Llegué al domicilio"}
                   </Button>
-                  <p className="max-w-sm text-xs text-muted-foreground">
-                    Se te darán 10 minutos para iniciar el trabajo. Si no lo inicias manualmente, se dará por iniciado automáticamente al finalizar el tiempo.
+                  <p className="max-w-sm text-xs text-muted-foreground" role="status" aria-live="polite">
+                    {arrivalGate.allowed
+                      ? "El GPS confirma que estás cerca del cliente. Al registrar tu llegada tendrás 10 minutos para iniciar."
+                      : arrivalGate.reason === "waiting" && arrivalGate.waitingLabel
+                        ? `Espera ${arrivalGate.waitingLabel} antes de dirigirte al domicilio. El cliente aún puede cancelar sin costo.`
+                        : arrivalGate.message}
                   </p>
                 </div>
               )}
               {proposal.status === "accepted" &&
                 ["accepted", "in_progress"].includes(effectiveStatus) &&
-                !!svc.workerArrivedAt &&
+                arrivalIsValid &&
                 !svc.workStartedAt && (
                 <Button
                   size="sm"
                   className="bg-emerald-500 text-slate-950 hover:bg-emerald-400"
                   onClick={startWork}
-                  disabled={startMutation.isPending}
+                  disabled={startMutation.isPending || !canStartAfterValidArrival}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
                   {startMutation.isPending ? "Iniciando…" : "Iniciar trabajo"}
@@ -1026,12 +1064,24 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
                   size="sm"
                   className="bg-green-600 hover:bg-green-700 text-white"
                   onClick={submitWorkerComplete}
-                  disabled={doneLoading}
+                  disabled={doneLoading || !canCompleteAfterValidArrival}
                 >
                   {doneLoading && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
                   <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
                   {svc.clientCompletedAt ? "Confirmar finalización" : "Trabajo realizado"}
                 </Button>
+              )}
+              {proposal.status === "accepted" && effectiveStatus === "in_progress" &&
+                !svc.workerCompletedAt && !canCompleteAfterValidArrival && (
+                <p className="w-full text-xs text-muted-foreground" role="status" aria-live="polite">
+                  {!svc.freeCancelUntil
+                    ? "No se encontró la hora de confirmación del acuerdo. Actualiza la pantalla o contacta a soporte."
+                    : !freeCancel.expired
+                      ? `Espera ${freeCancel.label} para que termine la cancelación gratuita.`
+                      : !arrivalIsValid
+                        ? "Registra tu llegada con GPS en el domicilio del cliente antes de marcar el trabajo como realizado."
+                        : "Inicia el trabajo antes de marcarlo como realizado."}
+                </p>
               )}
               {proposal.status === "accepted" && ["accepted", "in_progress"].includes(effectiveStatus) && (
                 <Button

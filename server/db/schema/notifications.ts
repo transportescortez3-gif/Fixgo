@@ -6,6 +6,7 @@ import { usersTable } from "./users";
 export const notificationTypeEnum = pgEnum("notification_type", [
   "service_request",
   "service_accepted",
+  "free_cancel_expired",
   "worker_arrived",
   "service_completed",
   "new_message",

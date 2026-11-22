@@ -62,6 +62,7 @@ import { useSubscription } from "@/hooks/use-subscription";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { encryptMessage, decryptMessage, fetchPublicKey, uploadPublicKey, isEncryptedBlob } from "@/lib/e2e-crypto";
+import { canAutoOpenServiceChatFromNotification } from "../../../shared/notification-navigation";
 
 const statusLabels: Record<string, string> = {
   pending: "PENDIENTE",
@@ -197,6 +198,25 @@ export default function ServiceDetail() {
     query: { enabled: !!id && isPendingEarly, refetchInterval: isPendingEarly ? 5000 : false } as any,
   });
   const isChatEnabled = !isAdmin && isChatOpen;
+
+
+  const hasOpenChatIntent = typeof window !== "undefined"
+    && new URLSearchParams(window.location.search).get("openChat") === "1";
+  useEffect(() => {
+    if (!hasOpenChatIntent || isLoading || (!service && !error)) return;
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("openChat") !== "1") return;
+    url.searchParams.delete("openChat");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+
+    if (service && !isAdmin && canAutoOpenServiceChatFromNotification(
+      service.status,
+      isOwner || isAssigned,
+    )) {
+      setServiceChatOpen(true);
+    }
+  }, [hasOpenChatIntent, isLoading, error, service?.status, isOwner, isAssigned, isAdmin]);
 
   useEffect(() => {
     if (!isChatEnabled) return;

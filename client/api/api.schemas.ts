@@ -443,6 +443,7 @@ export type NotificationType =
 export const NotificationType = {
   service_request: "service_request",
   service_accepted: "service_accepted",
+  free_cancel_expired: "free_cancel_expired",
   service_completed: "service_completed",
   new_message: "new_message",
   payment: "payment",

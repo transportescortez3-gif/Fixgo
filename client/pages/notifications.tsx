@@ -5,15 +5,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { Bell, Briefcase, CheckCircle, CreditCard, MessageSquare, Star, AlertTriangle, Check, CheckCheck, Lock, Loader2 } from "lucide-react";
+import { Bell, Briefcase, CheckCircle, CreditCard, MessageSquare, Star, AlertTriangle, Check, CheckCheck, Lock, Loader2, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { getListNotificationsQueryKey } from "@/api";
 import { useLocation } from "wouter";
+import { getPaymentAlertChatPath } from "@/lib/home-alerts";
+import {
+  FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
+  getServiceNotificationPath,
+} from "../../shared/notification-navigation";
 
 const ACTIVE_TYPES = new Set([
   "service_request",
   "service_accepted",
+  FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
   "new_message",
   "missed_call",
   "incoming_call",
@@ -36,7 +42,7 @@ function isActiveNotification(notification: any): boolean {
   if (CLOSED_TYPES.has(notification.type)) return false;
   if (notification.type?.startsWith("subscription")) return false;
   if (notification.type?.startsWith("kyc")) return false;
-  if (notification.type === "payment") return false;
+  if (notification.type === "payment") return Boolean(getPaymentAlertChatPath(notification.relatedId));
   return ACTIVE_TYPES.has(notification.type);
 }
 
@@ -78,6 +84,14 @@ export default function Notifications() {
   const handleCardClick = async (notification: any) => {
     if (!notification.relatedId) return;
 
+    if (notification.type === "payment") {
+      const chatPath = getPaymentAlertChatPath(notification.relatedId);
+      if (!chatPath) return;
+      if (!notification.isRead) handleMarkRead(notification.id);
+      navigate(chatPath);
+      return;
+    }
+
     if (notification.type === "cancellation_charge") {
       if (!notification.isRead) handleMarkRead(notification.id);
       navigate(`/mis-trabajos?chargeServiceId=${notification.relatedId}`);
@@ -112,7 +126,7 @@ export default function Notifications() {
       if (!notification.isRead) {
         handleMarkRead(notification.id);
       }
-      navigate(`/services/${notification.relatedId}`);
+      navigate(getServiceNotificationPath(notification.type, notification.relatedId, service?.status) ?? `/services/${notification.relatedId}`);
     } catch {
       toast.error("Este servicio ya ha finalizado o no se encuentra disponible");
     } finally {
@@ -134,6 +148,7 @@ export default function Notifications() {
     switch (type) {
       case 'service_request': return <Briefcase className="w-5 h-5 text-blue-500" />;
       case 'service_accepted': return <CheckCircle className="w-5 h-5 text-green-500" />;
+      case FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE: return <Clock className="w-5 h-5 text-amber-500" />;
       case 'service_completed': return <CheckCircle className="w-5 h-5 text-green-500" />;
       case 'new_message': return <MessageSquare className="w-5 h-5 text-purple-500" />;
       case 'payment': return <CreditCard className="w-5 h-5 text-blue-500" />;

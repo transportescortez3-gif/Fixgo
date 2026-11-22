@@ -1,5 +1,6 @@
 import admin from "firebase-admin";
 import { logger } from "./logger";
+import { getServiceNotificationPath } from "../../shared/notification-navigation";
 
 let initialized = false;
 
@@ -54,8 +55,8 @@ export async function sendPushNotification(
   const link = data?.type === "subscription_expiry"
     ? "/mi-plan"
     : data?.relatedId
-    ? `/services/${data.relatedId}`
-    : "/notifications";
+      ? getServiceNotificationPath(data.type ?? "", data.relatedId) ?? "/notifications"
+      : "/notifications";
 
   try {
     await admin.messaging(app).send({

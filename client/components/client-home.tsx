@@ -1499,7 +1499,7 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
 
         {/* OVERLAY SUPERIOR — siempre visible */}
         <div className="absolute top-0 left-0 right-0 z-20 p-3 space-y-2">
-          <HomeAlerts suppressPaymentAlerts={!hasAnyActiveService} />
+          <HomeAlerts suppressPaymentAlerts={Boolean(activePendingService)} />
           <GeoPermissionBanner status={geoStatus} />
 
           {isServiceAccepted &&

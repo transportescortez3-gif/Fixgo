@@ -1852,17 +1852,22 @@ export const useStartService = <
 
 export const arriveService = async (
   id: number,
+  location: { lat: number; lng: number; accuracy: number; timestamp: number },
   options?: RequestInit,
 ): Promise<Service> => {
   return customFetch<Service>(`/api/services/${id}/arrive`, {
     ...options,
     method: "POST",
+    body: JSON.stringify(location),
   });
 };
 
 export const useArriveService = () =>
   useMutation({
-    mutationFn: ({ id }: { id: number }) => arriveService(id),
+    mutationFn: ({ id, location }: {
+      id: number;
+      location: { lat: number; lng: number; accuracy: number; timestamp: number };
+    }) => arriveService(id, location),
   });
 
 export const releaseWorkerAlertSlot = async (id: number): Promise<{ ok: boolean }> =>

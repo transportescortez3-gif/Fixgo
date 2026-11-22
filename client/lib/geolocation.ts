@@ -14,6 +14,8 @@ export interface GeoPosition {
   lat: number;
   lng: number;
   accuracy?: number;
+  /** Timestamp reported by the device/browser for this exact fix. */
+  timestamp?: number;
 }
 
 export type GeoStatus = "unknown" | "granted" | "denied" | "service-off" | "unavailable";
@@ -331,7 +333,12 @@ export function watchPosition(
             onError?.(err);
             return;
           }
-          if (pos) handle({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+          if (pos) handle({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          timestamp: pos.timestamp,
+        });
         }
       ).then((id) => {
         if (cancelled) {
@@ -383,7 +390,12 @@ export function watchPosition(
 
     currentId = navigator.geolocation.watchPosition(
       (pos) => {
-        handle({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+        handle({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          timestamp: pos.timestamp,
+        });
       },
       (err) => {
         if (err?.code === 1) {

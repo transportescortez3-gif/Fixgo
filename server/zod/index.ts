@@ -1704,6 +1704,7 @@ export const ListNotificationsResponseItem = zod.object({
   type: zod.enum([
     "service_request",
     "service_accepted",
+    "free_cancel_expired",
     "service_completed",
     "new_message",
     "payment",
@@ -1732,6 +1733,7 @@ export const MarkNotificationReadResponse = zod.object({
   type: zod.enum([
     "service_request",
     "service_accepted",
+    "free_cancel_expired",
     "service_completed",
     "new_message",
     "payment",

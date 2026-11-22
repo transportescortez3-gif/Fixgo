@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod/v4";
 import { db, servicesTable, usersTable, categoriesTable, subcategoriesTable, userFavoritesTable, workerCategoriesTable, proposalsTable, messagesTable, reviewsTable, paymentsTable, alertSessionsTable, cancellationChargesTable, securitySelfiesTable } from "../db";
 import { createNotification, createNotifications } from "../lib/createNotification";
 import { emitToWorkers, emitToService, emitToUser } from "../lib/socketio";
@@ -21,6 +22,13 @@ import { finalizeCompletionSideEffects } from "../lib/complete-service";
 import { removeAllChatAttachmentObjects, removeE2EChatAttachments } from "../lib/chat-attachments";
 import { recordSecuritySelfie } from "../lib/security-selfies";
 import { getLateCancellationAction, getSuspensionDurationHours } from "../lib/suspension-policy";
+import {
+  arrivalBlockMessage,
+  evaluateArrivalGate,
+  evaluateWorkerCompletion,
+  evaluateWorkStart,
+  serviceActionBlockMessage,
+} from "../../shared/service-arrival-policy";
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371;
@@ -44,6 +52,12 @@ import {
 } from "../zod";
 
 const router = Router();
+const ArrivalLocationBody = z.object({
+  lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180),
+  accuracy: z.number().finite().min(0),
+  timestamp: z.number().finite(),
+});
 
 const clientTable = alias(usersTable, "client");
 const workerTable = alias(usersTable, "worker");
@@ -576,8 +590,13 @@ router.post("/services/:id/start", authenticate, async (req: AuthRequest, res): 
     res.status(400).json({ error: "El servicio todavía no está activo" });
     return;
   }
-  if (!service.workerArrivedAt) {
-    res.status(400).json({ error: "Primero registra tu llegada al domicilio" });
+  const startGate = evaluateWorkStart({
+    now: Date.now(),
+    freeCancelUntil: service.freeCancelUntil?.getTime() ?? null,
+    workerArrivedAt: service.workerArrivedAt?.getTime() ?? null,
+  });
+  if (!startGate.allowed) {
+    res.status(409).json({ error: serviceActionBlockMessage(startGate.reason) });
     return;
   }
 
@@ -589,6 +608,9 @@ router.post("/services/:id/start", authenticate, async (req: AuthRequest, res): 
     eq(servicesTable.id, id),
     eq(servicesTable.status, service.status),
     eq(servicesTable.workerId, req.userId!),
+    isNotNull(servicesTable.freeCancelUntil),
+    lte(servicesTable.freeCancelUntil, startedAt),
+    gte(servicesTable.workerArrivedAt, servicesTable.freeCancelUntil),
     isNull(servicesTable.workStartedAt),
   )).returning();
 
@@ -643,12 +665,31 @@ router.post("/services/:id/arrive", authenticate, async (req: AuthRequest, res):
     res.status(400).json({ error: "Este trabajo ya está cerrado" });
     return;
   }
-  if (service.workerArrivedAt) {
+  if (
+    service.workerArrivedAt &&
+    service.freeCancelUntil &&
+    service.workerArrivedAt >= service.freeCancelUntil
+  ) {
     res.json(await getServiceWithRelations(id));
     return;
   }
   if (service.status !== "accepted" && service.status !== "in_progress") {
     res.status(400).json({ error: "El experto puede registrar su llegada cuando el trabajo está aceptado" });
+    return;
+  }
+
+  const payload = ArrivalLocationBody.safeParse(req.body);
+  const location = payload.success ? payload.data : null;
+  const arrivalGate = evaluateArrivalGate({
+    now: Date.now(),
+    freeCancelUntil: service.freeCancelUntil?.getTime() ?? null,
+    destinationLat: service.lat,
+    destinationLng: service.lng,
+    location,
+  });
+  if (!arrivalGate.allowed) {
+    const status = arrivalGate.reason === "waiting" || arrivalGate.reason === "missing_deadline" ? 409 : 400;
+    res.status(status).json({ error: arrivalBlockMessage(arrivalGate.reason) });
     return;
   }
 
@@ -659,13 +700,22 @@ router.post("/services/:id/arrive", authenticate, async (req: AuthRequest, res):
       eq(servicesTable.id, id),
       inArray(servicesTable.status, ["accepted", "in_progress"]),
       eq(servicesTable.workerId, req.userId!),
-      isNull(servicesTable.workerArrivedAt),
+      isNotNull(servicesTable.freeCancelUntil),
+      lte(servicesTable.freeCancelUntil, arrivedAt),
+      or(
+        isNull(servicesTable.workerArrivedAt),
+        lt(servicesTable.workerArrivedAt, servicesTable.freeCancelUntil),
+      ),
     ))
     .returning();
 
   if (!updated) {
     const [current] = await db.select().from(servicesTable).where(eq(servicesTable.id, id)).limit(1);
-    if (current?.workerArrivedAt) {
+    if (
+      current?.workerArrivedAt &&
+      current.freeCancelUntil &&
+      current.workerArrivedAt >= current.freeCancelUntil
+    ) {
       res.json(await getServiceWithRelations(id));
       return;
     }
@@ -1337,18 +1387,43 @@ router.post("/services/:id/worker-complete", authenticate, async (req: AuthReque
     return;
   }
 
+  const completionGate = evaluateWorkerCompletion({
+    now: Date.now(),
+    freeCancelUntil: service.freeCancelUntil?.getTime() ?? null,
+    workerArrivedAt: service.workerArrivedAt?.getTime() ?? null,
+    workStartedAt: service.workStartedAt?.getTime() ?? null,
+  });
+  if (!completionGate.allowed) {
+    res.status(409).json({ error: serviceActionBlockMessage(completionGate.reason) });
+    return;
+  }
+
   // Doble confirmación: si el CLIENTE ya había marcado el trabajo como
   // completado, la marca del experto CIERRA el trabajo de inmediato.
   if (service.clientCompletedAt) {
+    const completedAt = new Date();
     const [completed] = await db.update(servicesTable).set({
       status: "completed",
-      completedAt: new Date(),
-      workerCompletedAt: new Date(),
-    }).where(and(eq(servicesTable.id, id), eq(servicesTable.status, "in_progress"))).returning();
+      completedAt,
+      workerCompletedAt: completedAt,
+    }).where(and(
+      eq(servicesTable.id, id),
+      eq(servicesTable.status, "in_progress"),
+      isNotNull(servicesTable.freeCancelUntil),
+      lte(servicesTable.freeCancelUntil, completedAt),
+      gte(servicesTable.workerArrivedAt, servicesTable.freeCancelUntil),
+      isNotNull(servicesTable.workStartedAt),
+    )).returning();
 
     if (completed) {
       await finalizeCompletionSideEffects(completed, "El experto confirmó que el trabajo quedó completado.");
       await handleServiceTerminal(completed.id, completed.workerId);
+    } else {
+      const [current] = await db.select().from(servicesTable).where(eq(servicesTable.id, id)).limit(1);
+      if (!current || (current.status !== "completed" && !current.workerCompletedAt)) {
+        res.status(409).json({ error: "El trabajo cambió de estado; actualiza la pantalla" });
+        return;
+      }
     }
     const full = await getServiceWithRelations(service.id);
     res.json(full);
@@ -1356,15 +1431,25 @@ router.post("/services/:id/worker-complete", authenticate, async (req: AuthReque
   }
 
   // Update condicional: solo UNA request gana (evita side effects duplicados).
+  const workerCompletedAt = new Date();
   const [updated] = await db.update(servicesTable).set({
-    workerCompletedAt: new Date(),
+    workerCompletedAt,
   }).where(and(
     eq(servicesTable.id, id),
     eq(servicesTable.status, "in_progress"),
     isNull(servicesTable.workerCompletedAt),
+    isNotNull(servicesTable.freeCancelUntil),
+    lte(servicesTable.freeCancelUntil, workerCompletedAt),
+    gte(servicesTable.workerArrivedAt, servicesTable.freeCancelUntil),
+    isNotNull(servicesTable.workStartedAt),
   )).returning();
 
   if (!updated) {
+    const [current] = await db.select().from(servicesTable).where(eq(servicesTable.id, id)).limit(1);
+    if (!current || (current.status !== "completed" && !current.workerCompletedAt)) {
+      res.status(409).json({ error: "El trabajo cambió de estado; actualiza la pantalla" });
+      return;
+    }
     const full = await getServiceWithRelations(service.id);
     res.json(full);
     return;
