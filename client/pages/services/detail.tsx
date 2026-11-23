@@ -872,6 +872,14 @@ export default function ServiceDetail() {
                 )}
               </div>
 
+              {isWorker && (service as any).budgetNote?.trim() && (
+                <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
+                  <p className="text-xs font-semibold text-primary">Precio sugerido del cliente</p>
+                  <p className="text-base font-bold text-foreground [overflow-wrap:anywhere]">{(service as any).budgetNote}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Valor referencial. Puedes coordinar otro valor por chat.</p>
+                </div>
+              )}
+
               {(service as any).imageUrls && (service as any).imageUrls.length > 0 && (
                 <div>
                   <h4 className="text-sm font-medium text-muted-foreground mb-2">Fotos del Trabajo</h4>
@@ -1079,21 +1087,12 @@ export default function ServiceDetail() {
                 })()}
                 {isWorker && !alreadyProposed && (subActive || subLimit("leads_per_month") > 0) && (
                   <div className="space-y-3">
-                    {(service as any).budgetNote && (
-                      <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
-                        <Lock className="w-4 h-4 text-primary shrink-0" />
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Presupuesto del cliente (solo en chat)</p>
-                          <p className="text-sm text-foreground">Disponible en el chat cifrado</p>
-                        </div>
-                      </div>
-                    )}
                     <Button
                       onClick={() => setWorkerNegotiationChatOpen(true)}
                       className="w-full bg-primary text-white hover:bg-primary/90 font-bold"
                     >
                       <MessageCircle className="w-4 h-4 mr-2" />
-                      {(service as any).budgetNote ? "Ver presupuesto y chatear" : "Conectarme con este cliente"}
+                      "Conectarme con este cliente"
                     </Button>
                   </div>
                 )}
