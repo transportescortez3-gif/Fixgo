@@ -10,7 +10,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.provider.Settings;
 
 import androidx.core.app.NotificationCompat;
 
@@ -24,49 +23,40 @@ public final class ServiceRequestAlertController {
 
     public static void present(Context context, ServiceRequestAlert alert) {
         Context appContext = context.getApplicationContext();
-        if (alert == null || alert.remainingMillis() <= 0L) return;
-        if (MainActivity.isInForeground || ServiceRequestAlertActivity.isInForeground) return;
+        if (alert == null) return;
+        if (ServiceRequestAlertActivity.isInForeground) {
+            ServiceRequestAlertActivity.updateVisibleBudget(alert);
+            return;
+        }
+        ServiceRequestAlertPolicy.Presentation presentation = ServiceRequestAlertPolicy.presentation(
+                alert.remainingMillis(), alert.modalRemainingMillis(),
+                MainActivity.isInForeground || ServiceRequestAlertActivity.isInForeground,
+                isScreenLockedOrOff(appContext));
+        if (presentation == ServiceRequestAlertPolicy.Presentation.NONE
+                || presentation == ServiceRequestAlertPolicy.Presentation.FOREGROUND) return;
 
         rememberActiveAlert(appContext, alert);
-        if (alert.modalRemainingMillis() <= 0L) {
+        // Always schedule total expiry, including delivery during minute two.
+        EXPIRY_HANDLER.postDelayed(
+                () -> expire(appContext, alert.deliveryId),
+                alert.remainingMillis());
+        if (presentation == ServiceRequestAlertPolicy.Presentation.QUIET) {
             postQuietNotification(appContext, alert);
             return;
         }
         EXPIRY_HANDLER.postDelayed(
                 () -> dismissModal(appContext, alert),
                 alert.modalRemainingMillis());
-        EXPIRY_HANDLER.postDelayed(
-                () -> expire(appContext, alert.deliveryId),
-                alert.remainingMillis());
-
-        if (isScreenLockedOrOff(appContext)) {
+        if (presentation == ServiceRequestAlertPolicy.Presentation.LOCKED) {
             ServiceRequestOverlay.hideVisible(appContext, null);
             postUrgentNotification(appContext, alert, true);
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && Settings.canDrawOverlays(appContext)) {
-            ServiceRequestOverlay.show(appContext, alert, shown -> {
-                if (alert.remainingMillis() <= 0L) {
-                    expire(appContext, alert.deliveryId);
-                    return;
-                }
-                if (MainActivity.isInForeground || ServiceRequestAlertActivity.isInForeground) {
-                    ServiceRequestOverlay.hideVisible(appContext, alert.deliveryId);
-                    return;
-                }
-                if (shown) {
-                    postQuietNotification(appContext, alert);
-                } else {
-                    postUrgentNotification(appContext, alert, false);
-                }
-            });
+            Log.i("FixgoPush", "service_request presentation=locked_notification; deliveryId=" + alert.deliveryId);
             return;
         }
 
         ServiceRequestOverlay.hideVisible(appContext, null);
         postUrgentNotification(appContext, alert, false);
+        Log.i("FixgoPush", "service_request presentation=notification; deliveryId=" + alert.deliveryId);
     }
 
     /** Called after the expert chooses to open the request in FixMaster. */
@@ -144,7 +134,7 @@ public final class ServiceRequestAlertController {
         if (manager == null) return;
         manager.cancel(FixxerMessagingService.SERVICE_OVERLAY_NOTIFICATION_ID);
 
-        PendingIntent contentIntent = createContentIntent(context, alert);
+        PendingIntent contentIntent = createContentIntent(context, alert, requestFullScreen);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(
                 context, FixxerMessagingService.SERVICE_ALERT_CHANNEL_ID)
                 .setSmallIcon(context.getApplicationInfo().icon)
@@ -155,7 +145,7 @@ public final class ServiceRequestAlertController {
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)
-                .setAutoCancel(false)
+                .setAutoCancel(!requestFullScreen)
                 .setContentIntent(contentIntent);
         applyTimeout(builder, alert);
 
@@ -182,21 +172,27 @@ public final class ServiceRequestAlertController {
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setOnlyAlertOnce(true)
-                .setAutoCancel(false)
-                .setContentIntent(createContentIntent(context, alert));
+                .setAutoCancel(true)
+                .setContentIntent(createContentIntent(context, alert, false));
         applyTimeout(builder, alert);
         manager.notify(FixxerMessagingService.SERVICE_OVERLAY_NOTIFICATION_ID, builder.build());
     }
 
-    private static PendingIntent createContentIntent(Context context, ServiceRequestAlert alert) {
+    private static PendingIntent createContentIntent(
+            Context context,
+            ServiceRequestAlert alert,
+            boolean openAlertActivity) {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
+        android.content.Intent intent = openAlertActivity
+                ? alert.createActivityIntent(context)
+                : alert.createMainActivityIntent(context);
         return PendingIntent.getActivity(
                 context,
                 FixxerMessagingService.SERVICE_REQUEST_NOTIFICATION_ID,
-                alert.createActivityIntent(context),
+                intent,
                 flags);
     }
 

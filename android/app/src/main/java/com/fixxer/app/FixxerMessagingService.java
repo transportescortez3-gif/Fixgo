@@ -105,11 +105,18 @@ public class FixxerMessagingService extends MessagingService {
         }
 
         // Una ruta por estado: con la app abierta, Socket.IO presenta la alerta.
+        // Una ruta por estado: con la app abierta, Socket.IO presenta la alerta.
         // En segundo plano, service_request usa sus superficies nativas; no
         // delegar el mismo aviso al plugin después de publicarlo.
         if ("service_request".equals(type)) {
             ServiceRequestAlert alert = ServiceRequestAlert.fromData(data);
+            String deliveryId = data != null ? data.get("deliveryId") : null;
+            Log.i("FixgoPush", "service_request received; deliveryId=" + (deliveryId == null ? "missing" : deliveryId));
             if (alert == null) {
+                if (MainActivity.isInForeground || ServiceRequestAlertActivity.isInForeground) {
+                    super.onMessageReceived(remoteMessage);
+                    return;
+                }
                 // Compatibilidad con mensajes de servidores anteriores que aún
                 // no envían el vencimiento en el payload.
                 Log.w("FixgoPush", "service_request sin vencimiento válido; usando notificación estándar");
@@ -120,11 +127,16 @@ public class FixxerMessagingService extends MessagingService {
                 ServiceRequestAlertController.expire(this, alert.deliveryId);
                 return;
             }
+            if (ServiceRequestAlertActivity.isInForeground) {
+                // A budget edit/removal updates the open native card, even
+                // during the transition before MainActivity has stopped.
+                ServiceRequestAlertActivity.updateVisibleBudget(alert);
+                return;
+            }
             if (MainActivity.isInForeground) {
-                // FCM data-only no publica por sí solo un heads-up cuando la
-                // app está abierta. Mostrar el aviso Android y delegar además
-                // al plugin para conservar el evento que escucha el cliente.
-                showServiceAlertNotification(remoteMessage);
+                // La tarjeta dentro de Fixgo llega por Socket.IO. Entregar el
+                // evento al plugin, pero no crear un aviso de sistema duplicado.
+                Log.i("FixgoPush", "service_request presentation=in_app; deliveryId=" + alert.deliveryId);
                 super.onMessageReceived(remoteMessage);
                 return;
             }

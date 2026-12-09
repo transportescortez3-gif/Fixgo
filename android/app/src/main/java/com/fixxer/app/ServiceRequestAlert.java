@@ -117,7 +117,6 @@ public final class ServiceRequestAlert {
         Intent intent = new Intent(context, MainActivity.class);
         intent.setAction(Intent.ACTION_VIEW);
         intent.setData(Uri.parse("fixgo://app/services/" + Uri.encode(serviceId)));
-        intent.putExtra(MainActivity.EXTRA_FROM_SERVICE_REQUEST_ALERT, true);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return intent;
     }
