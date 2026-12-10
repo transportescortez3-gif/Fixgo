@@ -135,6 +135,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   const now = new Date();
   const [updatedUser] = await db.update(usersTable).set({
     lastActivityAt: now,
+    alertRole: user.role,
     // La selfie ya no se exige al volver de una inactividad prolongada.
     // Limpiamos el indicador antiguo para que cuentas existentes no queden
     // asociadas al flujo retirado.
@@ -240,6 +241,8 @@ router.post("/auth/switch-role", authenticate, async (req: AuthRequest, res): Pr
   }
 
   const isRestoringOriginal = targetRole === realRole;
+  await db.update(usersTable).set({ alertRole: targetRole })
+    .where(eq(usersTable.id, user.id));
   const newToken = signToken({
     id: user.id,
     email: user.email,

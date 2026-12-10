@@ -29,6 +29,8 @@ export const usersTable = pgTable("users", {
   lat: real("lat"),
   lng: real("lng"),
   fcmToken: text("fcm_token"),
+  // Server-owned selected role for alerts, independent of socket presence.
+  alertRole: text("alert_role"),
   // Token FCM del navegador (web push). Separado de fcmToken (app nativa) porque
   // un usuario puede usar la web y la app nativa en dispositivos distintos.
   fcmTokenWeb: text("fcm_token_web"),

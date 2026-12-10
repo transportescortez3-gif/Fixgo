@@ -6,6 +6,7 @@ import type { AuthRequest } from "../middlewares/authenticate";
 import { ListNotificationsQueryParams, MarkNotificationReadParams } from "../zod";
 import { getFirebaseApp } from "../lib/firebase";
 import { emitToUser } from "../lib/socketio";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -73,11 +74,21 @@ router.post("/notifications/fcm-token", authenticate, async (req: AuthRequest, r
     return;
   }
 
+  if (platform != null && platform !== "web" && platform !== "native") {
+    res.status(400).json({ error: "plataforma inválida" });
+    return;
+  }
+
   await db.update(usersTable)
     .set(platform === "web" ? { fcmTokenWeb: token } : { fcmToken: token })
     .where(eq(usersTable.id, req.userId!));
+  // Stale push callbacks may hydrate only an unset legacy mode.
+  await db.update(usersTable).set({ alertRole: req.userRole })
+    .where(and(eq(usersTable.id, req.userId!), isNull(usersTable.alertRole)));
 
   const firebaseConfigured = Boolean(getFirebaseApp());
+  logger.info({ userId: req.userId, platform: platform === "web" ? "web" : "native",
+    activeRole: req.userRole, firebaseConfigured }, "push: registration saved");
 
   res.json({ ok: true, firebaseConfigured });
 });

@@ -36,8 +36,16 @@ export async function createNotification(data: InsertNotification & {
       .where(eq(usersTable.id, data.userId))
       .limit(1);
 
-    const tokens = [user?.fcmToken, user?.fcmTokenWeb].filter((t): t is string => !!t);
+    const tokens = [
+      { token: user?.fcmToken, platform: "native" as const },
+      { token: user?.fcmTokenWeb, platform: "web" as const },
+    ].filter((entry): entry is { token: string; platform: "native" | "web" } => !!entry.token);
 
+    if (!user?.fcmToken) {
+      logger.warn({ userId: data.userId, relatedId: data.relatedId, type: data.type,
+        deliveryId, phase, platform: "native", status: "missing_token" },
+      "push: native FCM token missing");
+    }
     if (tokens.length === 0) {
       logger.warn({ userId: data.userId, type: data.type, highPriority }, "push: no FCM token — skipped");
       return;
@@ -65,9 +73,13 @@ export async function createNotification(data: InsertNotification & {
         }
       : pushData;
 
-    const results = await Promise.all(tokens.map(token =>
-      sendPushNotification(token, data.title, data.message, pushData, highPriority ?? false, androidData)
-    ));
+    const results = await Promise.all(tokens.map(async ({ token, platform }) => {
+      const accepted = await sendPushNotification(token, data.title, data.message, pushData, highPriority ?? false, androidData);
+      logger.info({ userId: data.userId, relatedId: data.relatedId, type: data.type,
+        deliveryId, phase, platform, status: accepted ? "accepted" : "not_accepted" },
+      `push: ${accepted ? "accepted" : "not accepted"} by FCM`);
+      return accepted;
+    }));
     const acceptedByFcm = results.filter(Boolean).length;
     logger.info({
       userId: data.userId,

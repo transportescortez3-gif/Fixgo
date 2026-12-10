@@ -15,6 +15,7 @@ import {
   resolveLatestWorkerPlans,
   splitAlertRecipients,
 } from "./alert-recipient-selection";
+import { resolveWorkerAlertMode } from "./worker-alert-role";
 import { isWorkerPayoutComplete } from "./worker-eligibility";
 import { finalizeCompletionSideEffects } from "./complete-service";
 import { FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE } from "../../shared/notification-navigation";
@@ -40,7 +41,11 @@ const ARRIVAL_AUTO_START_DELAY_MS = 10 * 60_000;
 const PROMAX_PLAN_CODES = ["pro_plus_monthly", "pro_plus_annual"];
 
 async function isActiveWorkerRecipient(userId: number, databaseRole: string): Promise<boolean> {
-  if (databaseRole === "worker") return true;
+  if (databaseRole === "worker") {
+    const [account] = await db.select({ alertRole: usersTable.alertRole })
+      .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+    return !!account && resolveWorkerAlertMode(account.alertRole, databaseRole, false);
+  }
   if (databaseRole === "admin") return isAdminInWorkerMode(userId);
   if (databaseRole === "client") return isClientInWorkerMode(userId);
   return false;

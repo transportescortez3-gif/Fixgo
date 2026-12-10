@@ -7,13 +7,14 @@ import { usersTable } from "../db/schema/users";
 import { servicesTable } from "../db/schema/services";
 import { proposalsTable } from "../db/schema/proposals";
 import { alertSessionsTable } from "../db/schema/alert-sessions";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { createNotification } from "./createNotification";
 import { sendDataMessage } from "./firebase";
 import { sendVoipPush } from "./apns";
 import { signToken } from "./auth";
 import { featureEnabled, getActivePlanForUser } from "./subscription-access";
 import { canReceiveWorkerAlerts } from "./alert-recipient-selection";
+import { resolveWorkerAlertMode } from "./worker-alert-role";
 
 let io: SocketServer | null = null;
 
@@ -423,6 +424,12 @@ export async function initSocketIO(httpServer: HTTPServer): Promise<SocketServer
     const uid = socket.data.userId as number | undefined;
     if (uid) {
       socket.join(`user_${uid}`);
+      // Backfill legacy accounts once; a live socket must not override an explicit mode.
+      if (["client", "worker", "admin"].includes(socket.data.activeRole)) {
+        void db.update(usersTable).set({ alertRole: socket.data.activeRole })
+          .where(and(eq(usersTable.id, uid), isNull(usersTable.alertRole)))
+          .catch(() => console.warn("Could not persist initial alert mode", { userId: uid }));
+      }
       socket.emit("socket:auth_status", { authenticated: true });
       console.info("Socket.io authenticated user room joined", {
         userId: uid,
@@ -935,12 +942,17 @@ export function getOnlineUserSet(): Set<number> {
 }
 
 async function isAccountInWorkerMode(userId: number, databaseRole: "admin" | "client"): Promise<boolean> {
-  if (!io) return false;
+  const [account] = await db.select({ alertRole: usersTable.alertRole })
+    .from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+  if (!account) return false;
+  if (account.alertRole != null || !io) {
+    return resolveWorkerAlertMode(account.alertRole, databaseRole, false);
+  }
   try {
     const sockets = await io.in(`user_${userId}`).fetchSockets();
-    return sockets.some((socket) =>
+    return resolveWorkerAlertMode(null, databaseRole, sockets.some((socket) =>
       canReceiveWorkerAlerts(databaseRole, socket.data.activeRole, socket.data.originalRole)
-    );
+    ));
   } catch (error) {
     console.error(`Could not check ${databaseRole} worker-mode sockets:`, error);
     return false;

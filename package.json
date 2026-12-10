@@ -8,6 +8,7 @@
     "node": "20.x"
   },
   "scripts": {
+    "test:worker-alert-role": "tsx server/lib/worker-alert-role.test.ts",
     "dev": "tsx server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:home-alerts": "tsx client/lib/home-alerts.test.ts",
