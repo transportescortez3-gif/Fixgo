@@ -5,6 +5,7 @@ import { useGetMe, getGetMeQueryKey } from "@/api";
 import { APP_URL } from "@/lib/app-config";
 import { Capacitor } from "@capacitor/core";
 import { reconnectSocket } from "./use-socket";
+import { createAuthResumeRefetchHandler } from "@/lib/auth-resume-refresh";
 import { restoreOrCreateKeyPair } from "@/lib/e2e-crypto";
 import {
   AUTH_TOKEN_KEY,
@@ -98,6 +99,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (user) writeStoredUser(user);
   }, [user]);
+
+  useEffect(() => {
+    if (!token || !Capacitor.isNativePlatform()) return;
+
+    let cancelled = false;
+    let appStateListener: { remove: () => Promise<void> } | undefined;
+    const handleResume = createAuthResumeRefetchHandler({
+      hasSession: () => !!getAuthToken(),
+      refetchUser: () => queryClient.refetchQueries({
+        queryKey: getGetMeQueryKey(),
+        type: "active",
+      }),
+    });
+
+    void import("@capacitor/app")
+      .then(async ({ App }) => {
+        const listener = await App.addListener("appStateChange", (state) => {
+          void handleResume(state).catch((error) => {
+            console.error("[auth] Failed to refresh user after app resume", error);
+          });
+        });
+
+        if (!cancelled) {
+          try {
+            const state = await App.getState();
+            if (state.isActive) {
+              void handleResume(state).catch((error) => {
+                console.error("[auth] Failed to refresh user after app launch", error);
+              });
+            }
+          } catch (error) {
+            console.error("[auth] Failed to read native app state", error);
+          }
+        }
+
+        return listener;
+      })
+      .then((listener) => {
+        if (cancelled) {
+          void listener.remove();
+          return;
+        }
+        appStateListener = listener;
+      })
+      .catch((error) => {
+        console.error("[auth] Failed to listen for app resume", error);
+      });
+
+    return () => {
+      cancelled = true;
+      if (appStateListener) void appStateListener.remove();
+    };
+  }, [queryClient, token]);
 
   // Sincronización oportunista del respaldo E2E en sesiones "silenciosas": si
   // el usuario nunca vuelve a pasar por el login (queda autenticado solo por

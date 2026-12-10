@@ -1,6 +1,6 @@
 {
   "name": "fixgo",
-  "version": "1.3.20",
+  "version": "1.3.21",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.26.1",
@@ -21,6 +21,7 @@
     "test:account-suspension": "tsx server/lib/account-suspension-regression.test.ts && tsx client/lib/account-suspension.test.ts",
     "test:chat-attachments": "tsx server/lib/chat-attachments-regression.test.ts",
     "test:e2e-key-backup": "tsx client/lib/e2e-key-backup-regression.test.ts",
+    "test:auth-resume-refresh": "tsx client/lib/auth-resume-refresh.test.ts",
     "build": "vite build && node build.mjs",
     "start": "NODE_ENV=production node --enable-source-maps dist/server/index.mjs",
     "db:migrate": "tsx server/lib/migrate.ts",
