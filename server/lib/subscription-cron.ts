@@ -7,6 +7,7 @@ import { logger } from "./logger";
 import { emitToUser } from "./socketio";
 import { purgeExpiredSecuritySelfies } from "./security-selfies";
 import { purgeExpiredChatAttachmentSupportCopies, purgeOrphanedChatAttachments, removeE2EChatAttachments } from "./chat-attachments";
+import { calendarDaysUntil } from "../../shared/subscription-days";
 
 // Intervalo de revisión: cada 6 horas
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -53,13 +54,15 @@ async function checkExpiringSubscriptions() {
       );
 
     for (const row of expiring) {
-      const msLeft  = row.sub.currentPeriodEnd.getTime() - now.getTime();
-      const daysLeft = Math.max(1, Math.ceil(msLeft / 86400000));
+      const daysLeft = calendarDaysUntil(row.sub.currentPeriodEnd, now);
       const isTrial  = row.sub.status === "trialing";
+      const expiryLabel = daysLeft === 0
+        ? "vence hoy"
+        : `vence en ${daysLeft} día${daysLeft !== 1 ? "s" : ""}`;
 
       const title = isTrial
-        ? `Tu período de prueba vence en ${daysLeft} día${daysLeft !== 1 ? "s" : ""}`
-        : `Tu suscripción vence en ${daysLeft} día${daysLeft !== 1 ? "s" : ""}`;
+        ? `Tu período de prueba ${expiryLabel}`
+        : `Tu suscripción ${expiryLabel}`;
       const message = isTrial
         ? "Activa un plan para seguir recibiendo leads sin interrupciones."
         : "Renueva tu suscripción para mantener el acceso completo a Fixgo.";

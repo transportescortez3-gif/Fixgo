@@ -69,10 +69,10 @@ function SwitchRoleButton({
       <button
         onClick={() => handle(originalRole)}
         disabled={loading}
-        className="mt-2 flex items-center gap-2 text-xs font-semibold text-orange-400 border-2 border-orange-500/50 bg-orange-500/10 px-4 py-2 rounded-2xl active:bg-orange-500/20 transition-all shadow-sm disabled:opacity-50"
+        className="mt-2 flex max-w-full flex-wrap items-center gap-2 whitespace-normal break-words text-left text-xs font-semibold text-orange-400 border-2 border-orange-500/50 bg-orange-500/10 px-4 py-2 rounded-2xl active:bg-orange-500/20 transition-all shadow-sm disabled:opacity-50"
       >
         {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
-        {label}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       </button>
     );
   }
@@ -82,10 +82,10 @@ function SwitchRoleButton({
       <button
         onClick={() => handle("client")}
         disabled={loading}
-        className="mt-2 flex items-center gap-2 text-xs font-semibold text-primary border-2 border-primary/50 bg-primary/10 px-4 py-2 rounded-2xl active:bg-primary/20 transition-all shadow-sm disabled:opacity-50"
+        className="mt-2 flex max-w-full flex-wrap items-center gap-2 whitespace-normal break-words text-left text-xs font-semibold text-primary border-2 border-primary/50 bg-primary/10 px-4 py-2 rounded-2xl active:bg-primary/20 transition-all shadow-sm disabled:opacity-50"
       >
         {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
-        Cambiar a Usuario
+        <span className="min-w-0 [overflow-wrap:anywhere]">Cambiar a Usuario</span>
       </button>
     );
   }
@@ -95,10 +95,10 @@ function SwitchRoleButton({
       <button
         onClick={() => handle("worker")}
         disabled={loading}
-        className="mt-2 flex items-center gap-2 text-xs font-semibold text-primary border-2 border-primary/50 bg-primary/10 px-4 py-2 rounded-2xl active:bg-primary/20 transition-all shadow-sm disabled:opacity-50"
+        className="mt-2 flex max-w-full flex-wrap items-center gap-2 whitespace-normal break-words text-left text-xs font-semibold text-primary border-2 border-primary/50 bg-primary/10 px-4 py-2 rounded-2xl active:bg-primary/20 transition-all shadow-sm disabled:opacity-50"
       >
         {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
-        Cambiar a Experto
+        <span className="min-w-0 [overflow-wrap:anywhere]">Cambiar a Experto</span>
       </button>
     );
   }
@@ -538,7 +538,7 @@ export default function Profile() {
   };
 
   return (
-    <div className="container w-full min-w-0 max-w-full px-4 py-6 md:py-8 md:max-w-4xl mx-auto space-y-6 md:space-y-8 overflow-x-hidden">
+    <div className="container w-full min-w-0 max-w-full px-4 py-6 md:py-8 md:max-w-4xl mx-auto space-y-6 md:space-y-8">
       {!user.avatarUrl && (
         <div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm">
           <Camera className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -553,7 +553,7 @@ export default function Profile() {
         <p className="text-muted-foreground mt-1">Administra tu cuenta y preferencias.</p>
       </div>
 
-      <div className="flex items-center gap-4 md:hidden">
+      <div className="flex min-w-0 items-center gap-4 md:hidden">
         <PhotoPicker onFile={handleAvatarUpload} capture="user">
           {(open) => (
             <div className="relative cursor-pointer" onClick={() => !uploadingAvatar && open()}>
@@ -570,8 +570,8 @@ export default function Profile() {
             </div>
           )}
         </PhotoPicker>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-display font-bold text-foreground capitalize">{user.name.toLowerCase()}</h1>
+        <div className="min-w-0 flex-1">
+          <h1 className="break-words text-xl font-display font-bold text-foreground capitalize [overflow-wrap:anywhere]">{user.name.toLowerCase()}</h1>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
             {isWorker ? (
               <>
@@ -618,10 +618,10 @@ export default function Profile() {
 
       {isWorker && !isRestrictedAccount && (
         <div className="md:hidden">
-          <div className="flex items-center justify-between p-4 bg-card rounded-2xl border border-border/50">
-            <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center justify-between gap-3 p-4 bg-card rounded-2xl border border-border/50">
+            <div className="flex min-w-0 items-center gap-3">
               <div className={`w-3 h-3 rounded-full ${user.isAvailable ? 'bg-green-500' : 'bg-muted-foreground'}`} />
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-semibold text-foreground">{user.isAvailable ? 'Disponible para trabajar' : 'No disponible'}</p>
                 <p className="text-xs text-muted-foreground">{user.isAvailable ? 'Los clientes pueden verte' : 'Oculto para clientes'}</p>
               </div>
@@ -636,8 +636,8 @@ export default function Profile() {
       )}
 
       {isWorker && !isRestrictedAccount && (
-        <div className="grid grid-cols-3 gap-3 md:hidden">
-          <div className="bg-card rounded-2xl border border-border/50 p-4 text-center">
+        <div className="grid min-w-0 grid-cols-3 gap-2 md:hidden">
+          <div className="min-w-0 bg-card rounded-2xl border border-border/50 p-2 sm:p-4 text-center">
             <Star className="w-4 h-4 fill-blue-400 text-blue-400 mx-auto mb-1" />
             <p className="text-lg font-bold text-foreground">
               {user.rating ? Number(user.rating).toFixed(1) : '—'}
@@ -647,12 +647,12 @@ export default function Profile() {
               <p className="text-[9px] text-muted-foreground/60">{user.totalReviews} reseña{user.totalReviews !== 1 ? 's' : ''}</p>
             ) : null}
           </div>
-          <div className="bg-card rounded-2xl border border-border/50 p-4 text-center">
+          <div className="min-w-0 bg-card rounded-2xl border border-border/50 p-2 sm:p-4 text-center">
             <CheckCircle2 className="w-4 h-4 text-green-500 mx-auto mb-1" />
             <p className="text-lg font-bold text-foreground">{(user as any).completedJobs ?? 0}</p>
             <p className="text-[10px] text-muted-foreground">Trabajos</p>
           </div>
-          <div className="bg-card rounded-2xl border border-border/50 p-4 text-center">
+          <div className="min-w-0 bg-card rounded-2xl border border-border/50 p-2 sm:p-4 text-center">
             <Shield className="w-4 h-4 text-primary mx-auto mb-1" />
             <p className="text-lg font-bold text-foreground">{(user as any).cumplimiento ?? 100}%</p>
             <p className="text-[10px] text-muted-foreground">Cumplimiento</p>
@@ -665,34 +665,34 @@ export default function Profile() {
         <div className="bg-card rounded-2xl border border-border/50 overflow-hidden">
           {!isRestrictedAccount && (
             <>
-              <Link href="/mi-plan" className="flex items-center gap-3 px-4 py-3.5 border-b border-border/30 active:bg-secondary/50 transition-colors">
-                <Crown className="w-5 h-5 text-blue-500" />
-                <span className="flex-1 text-sm font-medium text-foreground">Mi Plan</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
+              <Link href="/mi-plan" className="flex min-w-0 items-center gap-3 px-4 py-3.5 border-b border-border/30 active:bg-secondary/50 transition-colors">
+                <Crown className="w-5 h-5 shrink-0 text-blue-500" />
+                <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">Mi Plan</span>
+                <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
               </Link>
-              <Link href="/planes" className="flex items-center gap-3 px-4 py-3.5 border-b border-border/30 active:bg-secondary/50 transition-colors">
-                <Zap className="w-5 h-5 text-blue-500" />
-                <span className="flex-1 text-sm font-medium text-foreground">Ver Planes</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
+              <Link href="/planes" className="flex min-w-0 items-center gap-3 px-4 py-3.5 border-b border-border/30 active:bg-secondary/50 transition-colors">
+                <Zap className="w-5 h-5 shrink-0 text-blue-500" />
+                <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">Ver Planes</span>
+                <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
               </Link>
-              <Link href="/notifications" className="flex items-center gap-3 px-4 py-3.5 border-b border-border/30 active:bg-secondary/50 transition-colors">
-                <Bell className="w-5 h-5 text-primary" />
-                <span className="flex-1 text-sm font-medium text-foreground">Notificaciones</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
+              <Link href="/notifications" className="flex min-w-0 items-center gap-3 px-4 py-3.5 border-b border-border/30 active:bg-secondary/50 transition-colors">
+                <Bell className="w-5 h-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">Notificaciones</span>
+                <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
               </Link>
-              <Link href="/services" className="flex items-center gap-3 px-4 py-3.5 active:bg-secondary/50 transition-colors">
-                <Wrench className="w-5 h-5 text-primary" />
-                <span className="flex-1 text-sm font-medium text-foreground">Mis Contactos</span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground" />
+              <Link href="/services" className="flex min-w-0 items-center gap-3 px-4 py-3.5 active:bg-secondary/50 transition-colors">
+                <Wrench className="w-5 h-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 break-words text-sm font-medium text-foreground">Mis Contactos</span>
+                <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
               </Link>
             </>
           )}
         </div>
       </div>
 
-      <div className="grid min-w-0 md:grid-cols-3 gap-6 md:gap-8">
-        <div className="space-y-6 hidden md:block">
-          <Card>
+      <div className="grid min-w-0 max-w-full md:grid-cols-3 gap-6 md:gap-8">
+        <div className="min-w-0 space-y-6 hidden md:block">
+          <Card className="min-w-0 max-w-full overflow-hidden">
             <CardContent className="pt-6 flex flex-col items-center text-center space-y-4">
               <PhotoPicker onFile={handleAvatarUpload} capture="user">
                 {(open) => (
@@ -786,7 +786,7 @@ export default function Profile() {
             </div>
             <form onSubmit={handleSubmit(onSubmit)}>
               <CardContent className="min-w-0 space-y-4 pt-4">
-                <div className="grid sm:grid-cols-2 gap-4">
+                <div className="grid min-w-0 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="name">Nombre Completo</Label>
                     <Input id="name" {...register("name")} />
@@ -963,7 +963,7 @@ export default function Profile() {
                           preload="metadata"
                           className="w-full h-full object-contain"
                         /></div>
-                        <div className="flex gap-2">
+                        <div className="flex min-w-0 flex-wrap gap-2">
                           <Button type="button" variant="outline" size="sm" className="flex-1" onClick={() => videoInputRef.current?.click()} disabled={uploadingVideo}>
                             {uploadingVideo ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
                             Cambiar video
@@ -1004,7 +1004,7 @@ export default function Profile() {
 
       {isWorker && !isRestrictedAccount && (
         <>
-          <Card>
+          <Card className="min-w-0 max-w-full overflow-hidden">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Wrench className="w-5 h-5 text-primary" /> Mis Profesiones
@@ -1013,7 +1013,7 @@ export default function Profile() {
                 Toca una tarjeta para agregarla o quitarla de tus especialidades — al tocarla verás también sus servicios incluidos.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="min-w-0 space-y-4">
               {(() => {
                 // Agrupar por el rubro administrable que llega desde la API.
                 const cats = (allCategories as any[] | undefined) ?? [];
@@ -1029,17 +1029,17 @@ export default function Profile() {
                   items.sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99) || a.id - b.id);
                   const selCount = items.filter((c) => workerCategoryIds.includes(c.id)).length;
                   return (
-                    <div key={groupName} className="space-y-2">
+                    <div key={groupName} className="min-w-0 space-y-2">
                       <div className="flex items-baseline justify-between gap-2 border-b border-primary/20 pb-2">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <h3 className="text-sm font-bold text-primary">{groupName}</h3>
+                          <h3 className="min-w-0 break-words text-sm font-bold text-primary">{groupName}</h3>
                           <div className="h-px min-w-4 flex-1 bg-gradient-to-r from-primary/35 to-transparent" aria-hidden="true" />
                         </div>
                         <span className="shrink-0 text-xs text-muted-foreground">
                           {selCount > 0 ? `${selCount} seleccionada${selCount === 1 ? "" : "s"}` : `${items.length} disponibles`}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3">
                         {items.map((cat: any) => {
                           const selected = workerCategoryIds.includes(cat.id);
                           const style = getCategoryStyle(cat.icon);
@@ -1058,7 +1058,7 @@ export default function Profile() {
                                   focusCategory(cat.id);
                                 }
                               }}
-                              className={`relative flex flex-col items-center gap-1.5 p-3 pt-4 rounded-xl border-2 text-sm font-medium transition-all ${
+                              className={`relative flex min-w-0 w-full flex-col items-center gap-1.5 p-3 pt-4 rounded-xl border-2 text-sm font-medium transition-all ${
                                 selected ? "border-primary bg-primary/10" : "border-border bg-muted/30 hover:border-primary/50"
                               }`}
                             >
@@ -1075,7 +1075,7 @@ export default function Profile() {
                               <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${style.bg} ${style.border} border`}>
                                 <CatIcon className={`w-5 h-5 ${style.color}`} />
                               </div>
-                              <span className="text-center leading-tight text-xs">{cat.name}</span>
+                              <span className="w-full min-w-0 break-words text-center leading-tight text-xs [overflow-wrap:anywhere]">{cat.name}</span>
                             </button>
                           );
                         })}
@@ -1147,21 +1147,21 @@ export default function Profile() {
                 );
               })()}
             </CardContent>
-            <CardFooter className="border-t px-6 py-4 flex justify-end">
-                <Button type="button" onClick={saveCategories} disabled={savingCategories || workerCategoryIds.length === 0} className="fixgo-gradient font-bold text-white">
-                {savingCategories ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Guardando...</> : "Guardar Profesiones"}
+            <CardFooter className="flex min-w-0 justify-end border-t px-4 py-4 sm:px-6">
+              <Button type="button" onClick={saveCategories} disabled={savingCategories || workerCategoryIds.length === 0} className="w-full font-bold text-white sm:w-auto fixgo-gradient">
+                {savingCategories ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Guardando...</> : "Guardar Profesiones"}
               </Button>
             </CardFooter>
           </Card>
 
-          <Card>
+          <Card className="min-w-0 max-w-full overflow-hidden">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-primary" /> Área de Servicio Geográfica
               </CardTitle>
               <CardDescription>Define el radio máximo en kilómetros donde ofreces tus servicios.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="min-w-0 space-y-4">
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
                   <Label>Radio de cobertura</Label>
@@ -1212,7 +1212,7 @@ export default function Profile() {
 
           {/* ── Radio de alertas Pro Max ─────────────────────────────── */}
           {isWorker && !isRestrictedAccount && isProPlus && (
-            <Card style={{ borderColor: "rgba(245,158,11,0.3)", background: "linear-gradient(135deg, rgba(245,158,11,0.04) 0%, transparent 60%)" }}>
+          <Card className="min-w-0 max-w-full overflow-hidden" style={{ borderColor: "rgba(245,158,11,0.3)", background: "linear-gradient(135deg, rgba(245,158,11,0.04) 0%, transparent 60%)" }}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Crown className="w-5 h-5 text-amber-400" />
@@ -1222,7 +1222,7 @@ export default function Profile() {
                   Define hasta qué distancia quieres recibir alertas de nuevas solicitudes. Si eres de un pueblo, configura un radio pequeño para no recibir avisos de otras ciudades.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-5">
+              <CardContent className="min-w-0 space-y-5">
                 {/* Toggle sin límite */}
                 <div className="flex items-center justify-between p-3 rounded-xl" style={{ background: "rgba(245,158,11,0.07)", border: "1px solid rgba(245,158,11,0.15)" }}>
                   <div>
@@ -1307,14 +1307,14 @@ export default function Profile() {
             </Card>
           )}
 
-          <Card>
+          <Card className="min-w-0 max-w-full overflow-hidden">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-primary" /> Trabajos y Certificados
               </CardTitle>
               <CardDescription>Fotos de tus trabajos y tus certificados verificados. Los clientes los ven en tu perfil.</CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="min-w-0">
               <Tabs defaultValue="trabajos">
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="trabajos">
@@ -1326,9 +1326,9 @@ export default function Profile() {
                 </TabsList>
 
                 <TabsContent value="trabajos" className="space-y-3 pt-3">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid min-w-0 grid-cols-3 gap-2">
                     {portfolio.map((img: any) => (
-                      <div key={img.id} className="relative group aspect-square rounded-lg overflow-hidden border bg-muted">
+                    <div key={img.id} className="relative group min-w-0 aspect-square rounded-lg overflow-hidden border bg-muted">
                         <img src={img.imageUrl} alt={img.caption || "Portfolio"} className="w-full h-full object-cover" />
                         {img.caption && (
                           <div className="absolute inset-x-0 bottom-0 bg-black/60 px-1.5 py-0.5">
@@ -1368,7 +1368,7 @@ export default function Profile() {
                   {pendingPortfolioFile && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2">
                       <span className="min-w-0 truncate text-xs text-muted-foreground">{pendingPortfolioFile.name}</span>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         <Button type="button" size="sm" variant="ghost" disabled={uploadingPortfolio} onClick={() => { setPendingPortfolioFile(null); setPortfolioCaption(""); }}>
                           Cancelar
                         </Button>
@@ -1385,7 +1385,7 @@ export default function Profile() {
                   {certifications.length > 0 && (
                     <div className="space-y-2">
                       {certifications.map((cert: any) => (
-                        <div key={cert.id} className="flex items-center gap-2.5 p-2.5 border rounded-lg bg-card">
+                        <div key={cert.id} className="flex min-w-0 items-center gap-2.5 p-2.5 border rounded-lg bg-card">
                           <div className="w-9 h-9 rounded-md border overflow-hidden bg-muted shrink-0">
                             <img src={cert.imageUrl} alt={cert.name} className="w-full h-full object-cover" />
                           </div>
@@ -1403,7 +1403,7 @@ export default function Profile() {
                               </span>
                             </div>
                           </div>
-                          <button onClick={() => deleteCertification(cert.id)} className="text-muted-foreground hover:text-red-500 transition-colors">
+                          <button onClick={() => deleteCertification(cert.id)} className="shrink-0 text-muted-foreground hover:text-red-500 transition-colors">
                             <X className="w-4 h-4" />
                           </button>
                         </div>
@@ -1444,7 +1444,7 @@ export default function Profile() {
                     {pendingCertFile && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2">
                         <span className="min-w-0 truncate text-xs text-muted-foreground">{pendingCertFile.name}</span>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <Button type="button" size="sm" variant="ghost" disabled={uploadingCert} onClick={() => setPendingCertFile(null)}>
                             Cancelar
                           </Button>

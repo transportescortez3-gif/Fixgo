@@ -634,9 +634,9 @@ export default function ServiceDetail() {
 
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-4 pb-24 md:pb-8 w-full space-y-4 overflow-x-hidden">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
+    <div className="w-full min-w-0 max-w-full px-4 py-4 pb-24 sm:px-6 lg:px-8 md:pb-8 space-y-4">
+      <div className="flex min-w-0 flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="min-w-0 max-w-full">
           <div className="flex items-center gap-3 mb-2 flex-wrap">
             <h1 className="text-3xl font-bold tracking-tight break-words min-w-0">{service.title}</h1>
             <Badge variant={service.status === 'completed' ? 'default' : service.status === 'cancelled' ? 'destructive' : 'secondary'} className={service.status === 'completed' ? 'bg-green-500' : ''}>
@@ -648,14 +648,14 @@ export default function ServiceDetail() {
               </Badge>
             )}
           </div>
-          <p className="text-muted-foreground flex items-center gap-2">
-            {(() => { const s = getCategoryStyle(service.category?.icon ?? undefined); const CIcon = s.icon; return <CIcon className={`w-4 h-4 ${s.color}`} strokeWidth={1.8} />; })()}
-            {service.category.name}
-            <span className="mx-2">•</span>
-            Solicitado el {format(new Date(service.createdAt), "d 'de' MMM, yyyy", { locale: es })}
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+            {(() => { const s = getCategoryStyle(service.category?.icon ?? undefined); const CIcon = s.icon; return <CIcon className={`h-4 w-4 shrink-0 ${s.color}`} strokeWidth={1.8} />; })()}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{service.category.name}</span>
+            <span className="mx-1 hidden sm:inline">•</span>
+            <span>Solicitado el {format(new Date(service.createdAt), "d 'de' MMM, yyyy", { locale: es })}</span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex max-w-full flex-wrap gap-2">
           {canStart && (
             <Button onClick={onStart} disabled={startMutation.isPending} className="bg-blue-600 hover:bg-blue-700 text-white">
               {startMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
@@ -851,14 +851,14 @@ export default function ServiceDetail() {
       </Dialog>
 
 
-      <div className="grid md:grid-cols-3 gap-4">
-        <div className="md:col-span-2 space-y-4">
-          <Card className="min-w-0 overflow-hidden">
-            <CardHeader>
+      <div className="grid min-w-0 max-w-full md:grid-cols-3 gap-4">
+        <div className="min-w-0 max-w-full md:col-span-2 space-y-4">
+          <Card className="w-full min-w-0 max-w-full overflow-hidden">
+            <CardHeader className="min-w-0">
               <CardTitle>Detalles del Trabajo</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4 pt-2">
-              <div>
+            <CardContent className="min-w-0 space-y-4 pt-2">
+              <div className="min-w-0 max-w-full">
                 <h4 className="text-sm font-medium text-muted-foreground mb-1">Descripción</h4>
                 <p className={`min-w-0 max-w-full [overflow-wrap:anywhere] text-base leading-relaxed whitespace-pre-wrap ${descriptionExpanded ? "" : "line-clamp-4 max-h-[100px] overflow-hidden"}`}>{service.description}</p>
                 {service.description.length > 220 && (
@@ -873,7 +873,7 @@ export default function ServiceDetail() {
               </div>
 
               {isWorker && (service as any).budgetNote?.trim() && (
-                <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
+                <div className="min-w-0 max-w-full rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
                   <p className="text-xs font-semibold text-primary">Precio sugerido del cliente</p>
                   <p className="text-base font-bold text-foreground [overflow-wrap:anywhere]">{(service as any).budgetNote}</p>
                   <p className="mt-1 text-xs text-muted-foreground">Valor referencial. Puedes coordinar otro valor por chat.</p>
@@ -881,9 +881,9 @@ export default function ServiceDetail() {
               )}
 
               {(service as any).imageUrls && (service as any).imageUrls.length > 0 && (
-                <div>
+                <div className="min-w-0 max-w-full">
                   <h4 className="text-sm font-medium text-muted-foreground mb-2">Fotos del Trabajo</h4>
-                  <div className="flex h-[140px] gap-2 overflow-x-auto overflow-y-hidden pb-1">
+                  <div className="flex h-[140px] w-full min-w-0 max-w-full gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-1">
                     {(service as any).imageUrls.map((url: string, i: number) => (
                       <button
                         key={i}
@@ -898,7 +898,7 @@ export default function ServiceDetail() {
                 </div>
               )}
               
-              <div className="grid sm:grid-cols-2 gap-4">
+              <div className="grid min-w-0 sm:grid-cols-2 gap-4">
                 {(service as any).originAddress && !hideAddressForWorker && (
                   <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/30 min-w-0">
                     <MapPin className="w-5 h-5 text-primary shrink-0 mt-0.5" />
@@ -927,18 +927,18 @@ export default function ServiceDetail() {
                   </div>
                 )}
                 {service.address && hideAddressForWorker && (
-                  <div className="flex items-start gap-3 p-3 rounded-lg bg-blue-400/10 border border-blue-400/30">
+                  <div className="flex min-w-0 items-start gap-3 p-3 rounded-lg bg-blue-400/10 border border-blue-400/30">
                     <MapPin className="w-5 h-5 text-blue-400 shrink-0 mt-0.5" />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground">⏱️ Espera <span className="tabular-nums text-blue-400">{freeCancel.label}</span> antes de salir</p>
                       <p className="text-xs text-muted-foreground mt-0.5">El cliente aún puede cancelar sin costo. La dirección se mostrará cuando termine el tiempo.</p>
                     </div>
                   </div>
                 )}
                 {service.scheduledAt && (
-                  <div className="flex items-start gap-3 p-3 rounded-lg bg-muted/30">
+                  <div className="flex min-w-0 items-start gap-3 p-3 rounded-lg bg-muted/30">
                     <Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-medium text-muted-foreground">Programado Para</p>
                       <p className="text-sm font-medium mt-0.5">{format(new Date(service.scheduledAt), "d 'de' MMM, yyyy h:mm a", { locale: es })}</p>
                     </div>
@@ -1020,7 +1020,7 @@ export default function ServiceDetail() {
           </Card>
 
           {(isPending || service.status === 'alerting' || service.status === 'open') && (
-            <Card>
+            <Card className="w-full min-w-0 max-w-full overflow-hidden">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <MessageCircle className="w-5 h-5 text-primary" />
@@ -1032,11 +1032,12 @@ export default function ServiceDetail() {
                     : 'Elige al profesional con quien quieres conectar.'}
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="min-w-0 space-y-4">
 
                 {/* Resumen del servicio visible solo para trabajadores */}
                 {isWorker && !alreadyProposed && (
-                  <div className="p-3 rounded-xl bg-muted/40 border border-border/50 space-y-2">
+                  <div className="min-w-0 max-w-full p-3 rounded-xl border border-border/50 bg-muted/40 space-y-2">
+
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Resumen del servicio</p>
                     <p className="min-w-0 max-w-full [overflow-wrap:anywhere] text-sm font-medium leading-snug line-clamp-3 overflow-hidden">{service.description}</p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -1073,13 +1074,13 @@ export default function ServiceDetail() {
                   const leadsLimit = subLimit("leads_per_month");
                   if (!subActive && leadsLimit === 0) {
                     return (
-                      <div className="flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm text-primary">
+                  <div className="flex min-w-0 flex-wrap items-start gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 text-sm text-primary">
                         <Crown className="mt-0.5 h-4 w-4 shrink-0" />
-                        <div className="flex-1">
+                        <div className="min-w-0 flex-1">
                           <p className="font-semibold text-foreground">Necesitas un plan activo para conectar</p>
                           <p className="mt-0.5 text-xs text-muted-foreground">Activa un plan para contactar clientes y hacer crecer tu negocio.</p>
                         </div>
-                        <a href="/planes" className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:bg-primary/90" onClick={e => e.stopPropagation()}>Ver planes</a>
+                        <a href="/planes" className="max-w-full shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:bg-primary/90" onClick={e => e.stopPropagation()}>Ver planes</a>
                       </div>
                     );
                   }
@@ -1107,21 +1108,21 @@ export default function ServiceDetail() {
 
                   return (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between p-3 text-primary bg-primary/10 rounded-xl border border-primary/20">
-                        <div className="flex items-center gap-2">
-                          <Clock className="w-5 h-5 animate-pulse" />
-                          <div>
-                            <p className="font-semibold text-sm">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2 p-3 text-primary bg-primary/10 rounded-xl border border-primary/20">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <Clock className="w-5 h-5 shrink-0 animate-pulse" />
+                          <div className="min-w-0">
+                            <p className="break-words font-semibold text-sm">
                               {alreadyAccepted ? "¡Trabajo aceptado!" : "Propuesta enviada"}
                             </p>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="break-words text-xs text-muted-foreground">
                               {alreadyAccepted ? "Esperando confirmación del cliente" : "Esperando que el cliente conecte"}
                             </p>
                           </div>
                         </div>
                         <Button
                           size="sm"
-                          className="h-8 text-xs font-bold bg-primary text-white hover:bg-primary/90"
+                          className="h-8 shrink-0 whitespace-nowrap text-xs font-bold bg-primary text-white hover:bg-primary/90"
                           onClick={() => setWorkerNegotiationChatOpen(true)}
                         >
                           <MessageCircle className="w-3.5 h-3.5 mr-1" />
@@ -1355,9 +1356,9 @@ export default function ServiceDetail() {
                 return (
                   <Card
                     onClick={() => setServiceChatOpen(true)}
-                    className="cursor-pointer hover:bg-card/80 transition-all active:scale-[0.99]"
+                    className="min-w-0 max-w-full cursor-pointer overflow-hidden hover:bg-card/80 transition-all active:scale-[0.99]"
                   >
-                    <CardContent className="p-4 flex items-center gap-3">
+                    <CardContent className="flex min-w-0 items-center gap-3 p-4">
                       <Avatar className="w-12 h-12 border-2 border-primary/30 shrink-0">
                         <AvatarImage src={otherAvatar || undefined} />
                         <AvatarFallback className="bg-primary/10 text-primary font-bold">
@@ -1498,9 +1499,9 @@ export default function ServiceDetail() {
           )}
         </div>
 
-        <div className="space-y-4 self-start sticky top-4">
+        <div className="min-w-0 max-w-full space-y-4 self-start sticky top-4">
           {(isOwner && service.worker) ? (
-            <Card>
+            <Card className="min-w-0 max-w-full overflow-hidden">
               <CardHeader>
                 <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider">Tu Profesional</CardTitle>
               </CardHeader>
@@ -1529,37 +1530,37 @@ export default function ServiceDetail() {
               </CardContent>
             </Card>
           ) : (isAssigned && service.client) ? (
-            <Card>
+            <Card className="min-w-0 max-w-full overflow-hidden">
               <CardHeader>
                 <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider">Usuario</CardTitle>
               </CardHeader>
-              <CardContent className="flex items-center gap-4">
+              <CardContent className="flex min-w-0 items-center gap-4">
                 <Avatar className="w-12 h-12">
                   <AvatarImage src={service.client.avatarUrl || undefined} />
                   <AvatarFallback>{service.client.name.substring(0,2).toUpperCase()}</AvatarFallback>
                 </Avatar>
-                <div>
+                <div className="min-w-0">
                   <h3 className="font-semibold">{service.client.name}</h3>
                 </div>
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-border/50">
+            <Card className="min-w-0 max-w-full overflow-hidden border-border/50">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm text-muted-foreground uppercase tracking-wider">Resumen</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <div className="flex items-start gap-2">
+                <div className="flex min-w-0 items-start gap-2">
                   <Wrench className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-xs text-muted-foreground">Categoría</p>
                     <p className="font-medium">{service.category?.name || '—'}</p>
                   </div>
                 </div>
                 {service.scheduledAt && (
-                  <div className="flex items-start gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <Calendar className="w-4 h-4 text-primary mt-0.5 shrink-0" />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-xs text-muted-foreground">Programado</p>
                       <p className="font-medium">{new Date(service.scheduledAt).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                     </div>
@@ -1593,9 +1594,9 @@ export default function ServiceDetail() {
                   </div>
                 )}
                 {service.address && hideAddressForWorker && (
-                  <div className="flex items-start gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
                     <MapPin className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-xs text-muted-foreground">Ubicación</p>
                       <p className="font-medium leading-snug text-blue-400">Se mostrará en {freeCancel.label} ⏱️</p>
                     </div>

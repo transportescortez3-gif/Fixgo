@@ -37,7 +37,9 @@
     "mobile:sync": "npm run mobile:prepare",
     "test:cancelled-service-cache": "tsx client/lib/service-list-cache.test.ts",
     "test:notification-navigation": "tsx shared/notification-navigation.test.ts",
-    "test:service-arrival-api": "tsx server/lib/service-arrival-policy.test.ts && tsx server/routes/service-arrival.integration.test.ts"
+    "test:service-arrival-api": "tsx server/lib/service-arrival-policy.test.ts && tsx server/routes/service-arrival.integration.test.ts",
+    "test:mobile-layout": "tsx client/lib/mobile-layout-contract.test.ts",
+    "test:subscription-days": "tsx shared/subscription-days.test.ts"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^8.0.1",

@@ -185,11 +185,11 @@ export default function CheckoutPage() {
         </div>
 
         {/* Cupón de descuento */}
-        <div className="mb-6 rounded-2xl border border-zinc-700 bg-zinc-900 p-5">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-zinc-300">
+        <div className="mb-6 w-full min-w-0 max-w-full rounded-2xl border border-zinc-700 bg-zinc-900 p-5">
+          <div className="mb-3 flex min-w-0 items-center gap-2 text-sm font-semibold text-zinc-300">
             <Tag size={15} /> Cupón de descuento (opcional)
           </div>
-          <div className="flex gap-2">
+          <div className="flex min-w-0 max-w-full gap-2">
             <input
               type="text"
               placeholder="Ej: FIXGO50"
@@ -199,12 +199,12 @@ export default function CheckoutPage() {
                 setCouponError("");
                 setCouponApplied(null);
               }}
-              className="flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-blue-500"
+              className="w-full min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-blue-500"
             />
             <button
               onClick={handleValidateCoupon}
               disabled={couponLoading || !couponInput.trim()}
-              className="rounded-lg bg-zinc-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-zinc-600 disabled:opacity-50"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-zinc-700 px-3 py-2 text-sm font-medium text-white transition hover:bg-zinc-600 disabled:opacity-50 sm:px-4"
             >
               {couponLoading ? <Loader2 size={14} className="animate-spin" /> : "Aplicar"}
             </button>

@@ -134,21 +134,24 @@ export const emailService = {
 
   async sendSubscriptionExpiry(to: string, name: string, planName: string, daysLeft: number, isTrial: boolean): Promise<void> {
     const APP_URL = process.env.APP_URL || "https://appfixgo.com";
-    const urgency = daysLeft <= 3
+    const timeUntilExpiry = daysLeft === 0 ? "vence hoy" : `vence en ${daysLeft} día${daysLeft !== 1 ? "s" : ""}`;
+    const urgency = daysLeft === 0
+      ? `<p style="color:#f87171;font-weight:700">⚠️ ¡Vence hoy!</p>`
+      : daysLeft <= 3
       ? `<p style="color:#f87171;font-weight:700">⚠️ ¡Solo queda${daysLeft === 1 ? "" : "n"} ${daysLeft} día${daysLeft !== 1 ? "s" : ""}!</p>`
       : `<p style="color:#1a8cf8">Faltan ${daysLeft} días para el vencimiento.</p>`;
 
     const subject = isTrial
-      ? `Tu prueba gratuita vence en ${daysLeft} días — Fixgo`
-      : `Tu suscripción ${planName} vence en ${daysLeft} días — Fixgo`;
+      ? `Tu prueba gratuita ${timeUntilExpiry} — Fixgo`
+      : `Tu suscripción ${planName} ${timeUntilExpiry} — Fixgo`;
 
     const heading = isTrial
       ? `Tu período de prueba termina pronto`
       : `Tu suscripción está por vencer`;
 
     const body = isTrial
-      ? `Hola ${name}, tu prueba gratuita del plan <strong style="color:#1a8cf8">${planName}</strong> vence en <strong style="color:#fff">${daysLeft} días</strong>. Activa un plan de pago para seguir recibiendo leads y accediendo a todas las funciones sin interrupciones.`
-      : `Hola ${name}, tu suscripción al plan <strong style="color:#1a8cf8">${planName}</strong> vence en <strong style="color:#fff">${daysLeft} días</strong>. Para mantener tu acceso completo, renueva antes de que expire.`;
+      ? `Hola ${name}, tu prueba gratuita del plan <strong style="color:#1a8cf8">${planName}</strong> <strong style="color:#fff">${timeUntilExpiry}</strong>. Activa un plan de pago para seguir recibiendo leads y accediendo a todas las funciones sin interrupciones.`
+      : `Hola ${name}, tu suscripción al plan <strong style="color:#1a8cf8">${planName}</strong> <strong style="color:#fff">${timeUntilExpiry}</strong>. Para mantener tu acceso completo, renueva antes de que expire.`;
 
     await send(to, subject, wrapHtml(`
       <h1>${heading}</h1>

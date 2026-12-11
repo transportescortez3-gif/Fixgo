@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAuth } from "./use-auth";
 import { getSocket } from "./use-socket";
+import { calendarDaysUntil } from "../../shared/subscription-days";
 
 export interface SubscriptionPlan {
   id: number;
@@ -86,7 +87,7 @@ export function useSubscription() {
   const hasActivePlan = isActive && !!subscription && !!plan;
 
   const daysLeft = subscription
-    ? Math.max(0, Math.ceil((new Date(subscription.currentPeriodEnd).getTime() - Date.now()) / 86400000))
+    ? calendarDaysUntil(subscription.currentPeriodEnd)
     : 0;
 
   function can(feature: string): boolean {

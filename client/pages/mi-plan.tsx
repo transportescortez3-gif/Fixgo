@@ -2,6 +2,7 @@ import { useLocation, useSearch } from "wouter";
 import { Crown, Calendar, RefreshCw, XCircle, CheckCircle, Clock, AlertTriangle, ChevronRight, Receipt } from "lucide-react";
 import { useSubscription } from "@/hooks/use-subscription";
 import { useState, useEffect } from "react";
+import { SUBSCRIPTION_TIME_ZONE } from "../../shared/subscription-days";
 
 const CLP = (n: number) => "$" + n.toLocaleString("es-CL") + " CLP";
 
@@ -14,7 +15,12 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: React.R
 };
 
 function dateStr(iso: string) {
-  return new Date(iso).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString("es-CL", {
+    timeZone: SUBSCRIPTION_TIME_ZONE,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 export default function MiPlanPage() {
@@ -197,10 +203,10 @@ export default function MiPlanPage() {
                   </span>
                 </div>
 
-                {daysLeft <= 7 && daysLeft > 0 && subscription.status === "active" && (
+                {daysLeft <= 7 && subscription.status === "active" && (
                   <div className="flex items-center gap-2 rounded-lg bg-blue-500/10 px-3 py-2 text-blue-400">
                     <AlertTriangle size={14} />
-                    Vence en {daysLeft} día{daysLeft !== 1 ? "s" : ""}
+                    {daysLeft === 0 ? "Vence hoy" : `Vence en ${daysLeft} día${daysLeft !== 1 ? "s" : ""}`}
                   </div>
                 )}
 
