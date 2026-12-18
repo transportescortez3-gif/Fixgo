@@ -1483,7 +1483,7 @@ export function ProposalChatSheet({
             <div className="flex-1">
               {isClient ? (
                 <>
-                  <p className="font-bold text-foreground">Puedes cancelar gratis: <span className="tabular-nums" style={{ color: "hsl(213 100% 65%)" }}>{freeCancel.label}</span></p>
+                  <p className="font-bold text-foreground">CLIENTE: <span className="tabular-nums" style={{ color: "hsl(213 100% 65%)" }}>{freeCancel.label}</span></p>
                   <p className="text-muted-foreground mt-0.5">Si cancelas después de este tiempo, deberás pagar la visita técnica del experto.</p>
                   <p className="mt-1 font-semibold text-destructive">
                     Para cancelar debes dirigirte a{" "}
@@ -1501,7 +1501,7 @@ export function ProposalChatSheet({
                 </>
               ) : (
                 <>
-                  <p className="font-bold text-foreground">Puedes cancelar gratis: <span className="tabular-nums" style={{ color: "hsl(213 100% 65%)" }}>{freeCancel.label}</span></p>
+                  <p className="font-bold text-foreground">EXPERTO: <span className="tabular-nums" style={{ color: "hsl(213 100% 65%)" }}>{freeCancel.label}</span></p>
                   <p className="text-muted-foreground mt-0.5">Experto: Si cancelas después de este tiempo, tu cuenta puede quedar suspendida temporalmente por infringir los Términos de uso.</p>
                   <p className="mt-1 font-semibold text-destructive">
                     Para cancelar debes dirigirte a{" "}
