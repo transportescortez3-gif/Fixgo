@@ -2,6 +2,11 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { createPortal } from "react-dom";
 import { Capacitor } from "@capacitor/core";
+import { canEnterWorkerPriceComposer, type ChatEntryMode } from "@/lib/worker-negotiation";
+import {
+  getAgreementGoogleMapsActions,
+  getAgreementWazeActions,
+} from "@/lib/agreement-google-maps";
 
 async function openExternalUrl(url: string) {
   try {
@@ -17,7 +22,21 @@ async function openExternalUrl(url: string) {
   catch { window.location.href = url; }
 }
 import { useAuth } from "@/hooks/use-auth";
-import { releaseWorkerAlertSlot, useCreateMessage } from "@/api";
+import {
+  getGetServiceQueryKey,
+  releaseWorkerAlertSlot,
+  useCreateMessage,
+  useGetService,
+} from "@/api";
+import { closeChatAndNavigate } from "@/lib/chat-navigation";
+import {
+  applyChatProposalRejectionEvent,
+  applyChatServiceStatusEvent,
+  createChatServiceLiveState,
+  reconcileChatServiceWithServer,
+  resolveChatServiceStatus,
+  shouldShowServiceMessage,
+} from "@/lib/chat-service-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "@/api/custom-fetch";
 import { useSocket, getSocket } from "@/hooks/use-socket";
@@ -300,9 +319,13 @@ export interface ProposalChatSheetProps {
   clientAddress?: string | null;
   clientLat?: number | null;
   clientLng?: number | null;
-  /** true cuando el servicio está cerrado/completado — muestra historial sin input de envío */
+  /** Direcciones independientes del flete para su navegación en Google Maps. */
+  originAddress?: string | null;
+  destinationAddress?: string | null;
+  isFreightService?: boolean;
+  /** Pista de estado enviada por el padre; el chat confirma cierres con el servicio actual. */
   readOnly?: boolean;
-  /** Estado del servicio (completed, cancelled, etc.) — usado para el mensaje mostrado cuando readOnly es true */
+  /** Estado del servicio recibido del padre; se confirma con la API al abrir el chat. */
   serviceStatus?: string | null;
   /** Método de pago del servicio — permite recuperar la tarjeta oficial si el marcador no llegó al historial */
   paymentMethod?: string | null;
@@ -316,17 +339,23 @@ export interface ProposalChatSheetProps {
   freeCancelUntil?: string | null;
   /** El experto ya completó la selfie requerida para iniciar el desplazamiento. */
   workerSelfieCompleted?: boolean;
+  initialEntryMode?: ChatEntryMode;
 }
 
 export function ProposalChatSheet({
   open, onOpenChange, serviceId, workerId, workerName, workerAvatar,
   proposalId, onAccept, onReject, accepting, acceptLabel = "Conectar",
   otherUserId, onCounter, budgetNote, isPending, serviceStatus,
-  iAmClient, clientAddress, clientLat, clientLng, readOnly, proposalStatus,
+  iAmClient, clientAddress, clientLat, clientLng, originAddress, destinationAddress,
+  isFreightService, proposalStatus,
   requestQuote, freeCancelUntil, paymentMethod, workerSelfieCompleted = false,
+  initialEntryMode = "message",
 }: ProposalChatSheetProps) {
   const { user, logout } = useAuth();
   const [, setLocation] = useLocation();
+  const navigateToMisTrabajos = useCallback((destination = "/mis-trabajos") => {
+    closeChatAndNavigate(destination, onOpenChange, setLocation);
+  }, [onOpenChange, setLocation]);
   const { startCall } = useCallContext();
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
@@ -337,7 +366,11 @@ export function ProposalChatSheet({
   const [addressMode, setAddressMode] = useState(false);
   const [addressInput, setAddressInput] = useState("");
   const [sendingAgreement, setSendingAgreement] = useState(false);
-  const [localMsgs, setLocalMsgs] = useState<any[]>([]);
+  const [localMessages, setLocalMessages] = useState<any[]>([]);
+  const localMsgs = useMemo(
+    () => localMessages.filter(message => message.serviceId === serviceId),
+    [localMessages, serviceId],
+  );
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [sendingAttachments, setSendingAttachments] = useState(false);
   const [decryptedCache, setDecryptedCache] = useState<Record<number, string>>({});
@@ -362,16 +395,11 @@ export function ProposalChatSheet({
   const [otherPresence, setOtherPresence] = useState<{ online: boolean; lastSeen: number | null }>({ online: false, lastSeen: null });
   const [profileOpen, setProfileOpen] = useState(false);
   const [showSecurityBanner, setShowSecurityBanner] = useState(true);
-  // Finalización en vivo: cuando el cliente completa el trabajo con el chat
-  // abierto, el sheet pasa a solo-lectura y al trabajador se le abre el modal
-  // de calificación encima del chat (el Dialog usa z-[1101] > z-[100] del sheet).
-  const [liveCompleted, setLiveCompleted] = useState(false);
-  // Cancelación en vivo: el servicio fue cancelado con el chat abierto.
-  const [liveCancelled, setLiveCancelled] = useState(false);
-  // El cliente eligió a OTRO profesional mientras este chat está abierto:
-  // congelar el input en vivo (el prop proposalStatus puede tardar en refrescar
-  // o quedar stale si la query de propuestas del padre está deshabilitada).
-  const [liveRejected, setLiveRejected] = useState(false);
+  // Mantener el estado del servicio vinculado al ID evita que un chat reutilizado
+  // herede una cancelación o finalización del servicio anterior.
+  const [liveServiceState, setLiveServiceState] = useState(() =>
+    createChatServiceLiveState(serviceId)
+  );
   const [rateOpen, setRateOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -475,15 +503,47 @@ export function ProposalChatSheet({
   const otherId = otherUserId ?? (myId === workerId ? undefined : workerId);
   const isClient = myId !== workerId;
 
-  // Estado local para el freeCancelUntil/serviceStatus que llegan vía socket
-  // (cuando el chat ya estaba abierto al momento de la aceptación).
-  const [liveFreeCancelUntil, setLiveFreeCancelUntil] = useState<string | null | undefined>(undefined);
-  const [liveServiceStatus, setLiveServiceStatus] = useState<string | null>(null);
-
-  // Usar el valor en vivo si llegó vía socket, incluso cuando sea null para
-  // limpiar un contador anterior; si no, conservar el prop del servidor.
-  const effectiveFreeCancelUntil = liveFreeCancelUntil !== undefined ? liveFreeCancelUntil : freeCancelUntil;
-  const effectiveServiceStatus   = liveServiceStatus   ?? serviceStatus;
+  const serviceQuery = useGetService(serviceId, {
+    query: {
+      enabled: open && !!serviceId,
+      staleTime: 0,
+      refetchOnMount: "always",
+      retry: false,
+    } as any,
+  });
+  const currentLiveServiceState = liveServiceState.serviceId === serviceId
+    ? liveServiceState
+    : createChatServiceLiveState(serviceId);
+  const serverServiceStateIsFresh =
+    !!serviceQuery.data &&
+    !serviceQuery.isFetching &&
+    !serviceQuery.isError &&
+    serviceQuery.isFetchedAfterMount &&
+    serviceQuery.dataUpdatedAt >= currentLiveServiceState.updatedAt;
+  const effectiveServiceStatus = resolveChatServiceStatus({
+    state: currentLiveServiceState,
+    serviceId,
+    serverStatus: serviceQuery.data?.status,
+    serverFetchedAt: serviceQuery.dataUpdatedAt,
+    serverIsFresh: serverServiceStateIsFresh,
+    chatIsOpen: open,
+    fallbackStatus: serviceStatus,
+  });
+  const liveServiceStateIsNewer =
+    !!currentLiveServiceState.status &&
+    currentLiveServiceState.updatedAt > serviceQuery.dataUpdatedAt;
+  const effectiveFreeCancelUntil = serverServiceStateIsFresh
+    ? (serviceQuery.data as any)?.freeCancelUntil ?? null
+    : liveServiceStateIsNewer
+      ? currentLiveServiceState.freeCancelUntil
+      : (!open ? freeCancelUntil : null);
+  const liveRejected = currentLiveServiceState.rejected;
+  const serviceStateUnverified = open && !effectiveServiceStatus && !liveRejected;
+  const effectiveReadOnly =
+    liveRejected ||
+    proposalStatus === "rejected" ||
+    serviceStateUnverified ||
+    ["completed", "cancelled"].includes(effectiveServiceStatus ?? "");
   const isEffectivelyPending = !!isPending &&
     !["in_progress", "completed", "cancelled"].includes(effectiveServiceStatus ?? "");
 
@@ -524,7 +584,7 @@ export function ProposalChatSheet({
             ...prev,
             [fallbackMessageId]: "El experto aún no tiene sus datos bancarios completos registrados.",
           }));
-          setLocalMsgs(prev => {
+          setLocalMessages(prev => {
             if (prev.some((m: any) => getDisplayContent(m) === TRANSFER_CARD_PREFIX)) {
               return prev;
             }
@@ -554,7 +614,7 @@ export function ProposalChatSheet({
           delete next[fallbackMessageId];
           return next;
         });
-        setLocalMsgs(prev => {
+        setLocalMessages(prev => {
           if (prev.some((m: any) => getDisplayContent(m) === TRANSFER_CARD_PREFIX)) {
             return prev;
           }
@@ -739,10 +799,19 @@ export function ProposalChatSheet({
   // IMPORTANTE: ignorar transiciones a undefined/null — ocurren durante el re-render
   // posterior a aceptar una propuesta y causan limpiezas falsas del historial.
   const prevWorkerIdRef = useRef<number | null>(null);
+  const prevServiceIdRef = useRef(serviceId);
+  useEffect(() => {
+    if (prevServiceIdRef.current === serviceId) return;
+    prevServiceIdRef.current = serviceId;
+    setLocalMessages([]);
+    setDecryptedCache({});
+    setMessagesLoaded(false);
+  }, [serviceId]);
+
   useEffect(() => {
     if (!workerId) return; // ignorar estados intermedios sin workerId válido
     if (prevWorkerIdRef.current !== null && prevWorkerIdRef.current !== workerId) {
-      setLocalMsgs([]);
+      setLocalMessages([]);
       setDecryptedCache({});
       setMessagesLoaded(false);
     }
@@ -753,7 +822,7 @@ export function ProposalChatSheet({
   // Al recibir datos del servidor: MERGE — nunca reemplaza mensajes optimistas/socket.
   useEffect(() => {
     if (!messagesData) return;
-    setLocalMsgs(prev => {
+    setLocalMessages(prev => {
       // Primera carga (lista vacía): inicializar directamente
       if (prev.length === 0) return fetched;
       // Re-fetch o reconexión: añadir solo mensajes que faltan
@@ -799,7 +868,7 @@ export function ProposalChatSheet({
   const handleNewMessage = useCallback((msg: any) => {
     // Filtrar mensajes que no corresponden a este servicio (pueden llegar del user-room global)
     if (msg.serviceId && msg.serviceId !== serviceId) return;
-    setLocalMsgs(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
+    setLocalMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
     if (msg.senderId === otherId) setIsOtherTyping(false);
     // Invalidar query para sincronizar con el servidor
     queryClient.invalidateQueries({ queryKey: [`/api/services/${serviceId}/messages`, workerId] });
@@ -816,7 +885,7 @@ export function ProposalChatSheet({
 
     const handler = (msg: any) => {
       if (msg.serviceId && msg.serviceId !== serviceId) return;
-      setLocalMsgs(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
+      setLocalMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
     };
 
     // Al reconectar: fetch único para recuperar mensajes perdidos durante la desconexión
@@ -833,8 +902,13 @@ export function ProposalChatSheet({
   }, [serviceId, workerId, queryClient]);
 
   const conversation = useMemo(() => {
-    return localMsgs.filter(m => m.senderId === myId || m.senderId === otherId);
-  }, [localMsgs, myId, otherId]);
+    return localMsgs.filter(m => {
+      if (m.serviceId !== serviceId) return false;
+      if (m.workerId != null && m.workerId !== workerId) return false;
+      if (m.senderId !== myId && m.senderId !== otherId) return false;
+      return shouldShowServiceMessage(m, effectiveServiceStatus);
+    });
+  }, [localMsgs, myId, otherId, serviceId, workerId, effectiveServiceStatus]);
 
   const handleUserTyping = useCallback((data: { userId: number; name: string }) => {
     if (otherId && data.userId === otherId) {
@@ -859,35 +933,44 @@ export function ProposalChatSheet({
 
   const handleServiceUpdated = useCallback((data: { serviceId: number; status?: string; freeCancelUntil?: string | null }) => {
     if (data.serviceId !== serviceId) return;
-    if (data.status === "cancelled") {
-      // Cancelación en vivo: bloquear el input de inmediato para que el otro
-      // participante no siga escribiendo en una conversación cerrada.
-      setLiveCancelled(true);
-      return;
-    }
+    setLiveServiceState(current =>
+      applyChatServiceStatusEvent(current, serviceId, data, Date.now())
+    );
+    void queryClient.invalidateQueries({
+      queryKey: getGetServiceQueryKey(serviceId),
+    });
     if (data.status === "in_progress") {
-      // Propuesta aceptada con chat ya abierto: actualizar estado local para
-      // mostrar el countdown de cancelación gratis SIN necesitar salir y volver.
-      setLiveServiceStatus("in_progress");
-      if (data.freeCancelUntil !== undefined) setLiveFreeCancelUntil(data.freeCancelUntil);
       queryClient.invalidateQueries({
         queryKey: [`/api/services/${serviceId}/messages`],
       });
       return;
     }
     if (data.status !== "completed") return;
-    setLiveCompleted(true);
     // Solo el trabajador califica desde aquí: el cliente ya tiene su propio
     // modal post-servicio en el flujo donde marca el trabajo como completado.
     if (myId === workerId && otherId) setRateOpen(true);
   }, [serviceId, myId, workerId, otherId, queryClient]);
+
+  useEffect(() => {
+    if (!serviceQuery.data || serviceQuery.isFetching || serviceQuery.isError) return;
+    setLiveServiceState(current =>
+      reconcileChatServiceWithServer(
+        current,
+        serviceId,
+        serviceQuery.data as any,
+        serviceQuery.dataUpdatedAt,
+      )
+    );
+  }, [serviceId, serviceQuery.data, serviceQuery.dataUpdatedAt, serviceQuery.isFetching, serviceQuery.isError]);
 
   const handleProposalUpdated = useCallback((data: { serviceId: number; action?: string }) => {
     if (data.serviceId !== serviceId) return;
     // El servidor emite "not_selected" SOLO al worker rechazado (emitToUser).
     // Si soy el worker de este hilo, congelar el chat de inmediato.
     if (data.action === "not_selected" && myId === workerId) {
-      setLiveRejected(true);
+      setLiveServiceState(current =>
+        applyChatProposalRejectionEvent(current, serviceId, data.serviceId, Date.now())
+      );
       // Cerrar modos de edición abiertos (precio/dirección) para que el banner
       // de rechazo reemplace la barra inferior de inmediato.
       setPriceMode(false);
@@ -1129,11 +1212,22 @@ export function ProposalChatSheet({
     () => conversation.some(m => isAgreement(getDisplayContent(m))),
     [conversation, decryptedCache]
   );
+  const priceEntryBlocked = effectiveReadOnly;
+  const enterWithPrice = canEnterWorkerPriceComposer({
+    open, entryMode: initialEntryMode, isClient, blocked: priceEntryBlocked,
+    hasAgreement, isPending: isEffectivelyPending, proposalStatus,
+  });
+  useEffect(() => {
+    // Each opening starts in the requested mode; a normal reopening must not
+    // retain a price composer left open on a previous visit.
+    setPriceMode(enterWithPrice);
+    setPriceInput("");
+    setCounteringMsg(null);
+    setAddressMode(false);
+  }, [open, serviceId, workerId, initialEntryMode, isClient, priceEntryBlocked,
+    hasAgreement, enterWithPrice]);
   const canSendAttachments =
-    !readOnly &&
-    !liveCompleted &&
-    !liveCancelled &&
-    !liveRejected &&
+    !effectiveReadOnly &&
     !["cancelled", "completed"].includes(effectiveServiceStatus ?? "");
   const attachmentLockedMessage = "Los adjuntos no están disponibles en este momento";
 
@@ -1296,6 +1390,7 @@ export function ProposalChatSheet({
       className="fixed inset-0 z-[100] flex min-h-0 flex-col"
       style={{
         backgroundColor: "hsl(220 15% 5%)",
+        height: "var(--app-visible-height, 100dvh)",
         transform: visible ? "translateX(0)" : "translateX(100%)",
         transition: "transform 0.28s cubic-bezier(0.4,0,0.2,1)",
       }}
@@ -1411,7 +1506,14 @@ export function ProposalChatSheet({
                   <p className="text-muted-foreground mt-0.5">Si cancelas después de este tiempo, deberás pagar la visita técnica del experto.</p>
                   <p className="mt-1 font-semibold text-destructive">
                     Para cancelar debes dirigirte a{" "}
-                    <Link href="/mis-trabajos" className="underline underline-offset-2 font-bold">
+                    <Link
+                      href="/mis-trabajos"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigateToMisTrabajos();
+                      }}
+                      className="underline underline-offset-2 font-bold"
+                    >
                       Mis Trabajos
                     </Link>.
                   </p>
@@ -1422,7 +1524,14 @@ export function ProposalChatSheet({
                   <p className="text-muted-foreground mt-0.5">Experto: Si cancelas después de este tiempo, tu cuenta puede quedar suspendida temporalmente por infringir los Términos de uso.</p>
                   <p className="mt-1 font-semibold text-destructive">
                     Para cancelar debes dirigirte a{" "}
-                    <Link href="/mis-trabajos" className="underline underline-offset-2 font-bold">
+                    <Link
+                      href="/mis-trabajos"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        navigateToMisTrabajos();
+                      }}
+                      className="underline underline-offset-2 font-bold"
+                    >
                       Mis Trabajos
                     </Link>.
                   </p>
@@ -1454,7 +1563,7 @@ export function ProposalChatSheet({
                   <p className="text-muted-foreground mt-0.5">El tiempo de cancelación gratis terminó. Toma tu selfie de seguridad en Mis Trabajos para ver la dirección y comenzar el desplazamiento.</p>
                   <button
                     type="button"
-                    onClick={() => setLocation(`/mis-trabajos?securitySelfieServiceId=${serviceId}`)}
+                    onClick={() => navigateToMisTrabajos(`/mis-trabajos?securitySelfieServiceId=${serviceId}`)}
                     className="mt-2 inline-flex items-center gap-2 rounded-lg bg-green-600 px-3 py-1.5 text-[11px] font-bold text-white ring-2 ring-green-300/70 shadow-lg shadow-green-500/30 transition hover:bg-green-500 motion-safe:animate-pulse motion-reduce:animate-none"
                   >
                     Ir a Mis Trabajos <ArrowRight className="h-4 w-4 motion-safe:animate-bounce motion-reduce:animate-none" />
@@ -1767,7 +1876,7 @@ export function ProposalChatSheet({
                         </p>
                         <button
                           type="button"
-                          onClick={() => setLocation(`/mis-trabajos?securitySelfieServiceId=${serviceId}`)}
+                          onClick={() => navigateToMisTrabajos(`/mis-trabajos?securitySelfieServiceId=${serviceId}`)}
                           className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-3 py-2 font-bold text-black ring-2 ring-amber-300/70 shadow-lg shadow-amber-500/30 motion-safe:animate-pulse motion-reduce:animate-none"
                         >
                           Ir a Mis Trabajos <ArrowRight className="h-4 w-4 motion-safe:animate-bounce motion-reduce:animate-none" />
@@ -1846,13 +1955,34 @@ export function ProposalChatSheet({
                 const lat = agreementData.lat as number;
                 const lng = agreementData.lng as number;
                 const addr = agreementData.address || "";
-                const gmapsUrl = hasCoords
-                  ? `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`
-                  : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}&travelmode=driving`;
-                const wazeUrl = hasCoords
-                  ? `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`
-                  : `https://waze.com/ul?q=${encodeURIComponent(addr)}&navigate=yes`;
+                const isFreightAgreement = !!isFreightService || !!originAddress || !!destinationAddress;
                 const agreementAddressHidden = !isClient && !workerSelfieCompleted;
+                const googleMapsActions = getAgreementGoogleMapsActions({
+                  isFreightService: isFreightAgreement,
+                  originAddress,
+                  destinationAddress,
+                  address: addr,
+                  lat: hasCoords ? lat : null,
+                  lng: hasCoords ? lng : null,
+                  isMe,
+                  freeCancelActive,
+                  addressHidden: agreementAddressHidden,
+                });
+                const wazeActions = getAgreementWazeActions({
+                  isFreightService: isFreightAgreement,
+                  originAddress,
+                  destinationAddress,
+                  address: addr,
+                  lat: hasCoords ? lat : null,
+                  lng: hasCoords ? lng : null,
+                  isMe,
+                  freeCancelActive,
+                  addressHidden: agreementAddressHidden,
+                });
+                const showAgreementNavigation = !isMe
+                  && !freeCancelActive
+                  && !agreementAddressHidden
+                  && (googleMapsActions.length > 0 || wazeActions.length > 0);
                 return (
                   <div key={m.id} className={`flex ${isMe ? "justify-end" : "justify-start"} mb-2`}>
                     <div
@@ -1890,6 +2020,10 @@ export function ProposalChatSheet({
                                     El cliente confirmó el acuerdo. Completa tu selfie de seguridad en{" "}
                                     <Link
                                       href="/mis-trabajos"
+                                      onClick={(event) => {
+                                        event.preventDefault();
+                                        navigateToMisTrabajos();
+                                      }}
                                       className="underline underline-offset-2 font-bold"
                                       style={{ color: "hsl(142 75% 70%)" }}
                                     >
@@ -1930,27 +2064,90 @@ export function ProposalChatSheet({
                           </span>
                         </div>
                       </div>
-                      {!isMe && !freeCancelActive && !agreementAddressHidden && (hasCoords || addr) && (
-                        <div className="flex" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
-                          <button
-                            type="button"
-                            onClick={() => openExternalUrl(gmapsUrl)}
-                            className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                            style={{ background: "hsl(213 100% 38%)" }}
-                          >
-                            <Navigation className="w-3.5 h-3.5" />
-                            Google Maps
-                          </button>
-                          <div style={{ width: 1, background: "rgba(255,255,255,0.07)" }} />
-                          <button
-                            type="button"
-                            onClick={() => openExternalUrl(wazeUrl)}
-                            className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                            style={{ background: "hsl(195 100% 35%)" }}
-                          >
-                            <Navigation className="w-3.5 h-3.5" />
-                            Waze
-                          </button>
+                      {showAgreementNavigation && (
+                        <div
+                          className={isFreightAgreement ? "space-y-1.5" : "flex"}
+                          style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}
+                        >
+                          {isFreightAgreement ? (
+                            <>
+                              {googleMapsActions.length > 0 && (
+                                <div className="flex">
+                                  {googleMapsActions.map((action, actionIndex) => (
+                                    <button
+                                      key={action.key}
+                                      type="button"
+                                      aria-label={action.ariaLabel}
+                                      onClick={() => openExternalUrl(action.url)}
+                                      className="flex-1 py-2.5 px-1 text-[12px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
+                                      style={{
+                                        background: "hsl(213 100% 38%)",
+                                        borderRight: actionIndex === 0 && googleMapsActions.length > 1
+                                          ? "1px solid rgba(255,255,255,0.07)"
+                                          : undefined,
+                                      }}
+                                    >
+                                      <Navigation className="w-3.5 h-3.5 shrink-0" />
+                                      {action.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              {wazeActions.length > 0 && (
+                                <div className="flex">
+                                  {wazeActions.map((action, actionIndex) => (
+                                    <button
+                                      key={action.key}
+                                      type="button"
+                                      aria-label={action.ariaLabel}
+                                      onClick={() => openExternalUrl(action.url)}
+                                      className="flex-1 py-2.5 px-1 text-[12px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
+                                      style={{
+                                        background: "hsl(195 100% 35%)",
+                                        borderRight: actionIndex === 0 && wazeActions.length > 1
+                                          ? "1px solid rgba(255,255,255,0.07)"
+                                          : undefined,
+                                      }}
+                                    >
+                                      <Navigation className="w-3.5 h-3.5 shrink-0" />
+                                      {action.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={googleMapsActions[0]?.ariaLabel}
+                                onClick={() => {
+                                  const action = googleMapsActions[0];
+                                  if (action) void openExternalUrl(action.url);
+                                }}
+                                disabled={googleMapsActions.length === 0}
+                                className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95 disabled:opacity-60"
+                                style={{ background: "hsl(213 100% 38%)" }}
+                              >
+                                <Navigation className="w-3.5 h-3.5" />
+                                Google Maps
+                              </button>
+                              <div style={{ width: 1, background: "rgba(255,255,255,0.07)" }} />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const action = wazeActions[0];
+                                  if (action) void openExternalUrl(action.url);
+                                }}
+                                disabled={wazeActions.length === 0}
+                                className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
+                                style={{ background: "hsl(195 100% 35%)" }}
+                              >
+                                <Navigation className="w-3.5 h-3.5" />
+                                Waze
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -2229,14 +2426,34 @@ export function ProposalChatSheet({
               </button>
             </div>
           </div>
-        ) : (readOnly || liveCompleted || liveCancelled) ? (
+        ) : serviceStateUnverified ? (
+          <div className="px-4 py-3 flex items-center justify-center gap-2">
+            <Lock className="w-3.5 h-3.5 text-muted-foreground/60" />
+            <span className="text-[12px] text-muted-foreground/60">
+              {serviceQuery.isError
+                ? "No se pudo confirmar el estado del servicio."
+                : "Comprobando el estado del servicio…"}
+            </span>
+            {serviceQuery.isError && (
+              <button
+                type="button"
+                className="text-[12px] font-semibold text-primary"
+                onClick={() => { void serviceQuery.refetch(); }}
+              >
+                Volver a comprobar
+              </button>
+            )}
+          </div>
+        ) : effectiveReadOnly ? (
           /* Servicio cerrado — solo lectura */
           <div className="px-4 py-3 flex items-center justify-center gap-2">
             <Lock className="w-3.5 h-3.5 text-muted-foreground/60" />
             <span className="text-[12px] text-muted-foreground/60">
-              {(serviceStatus === 'cancelled' || liveCancelled)
+              {effectiveServiceStatus === 'cancelled'
                 ? 'Servicio cancelado'
-                : (serviceStatus === 'completed' || liveCompleted) ? 'Trabajo Finalizado' : 'Conversación archivada'}
+                : effectiveServiceStatus === 'completed'
+                  ? 'Trabajo Finalizado'
+                  : 'Conversación archivada'}
             </span>
           </div>
         ) : (

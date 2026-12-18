@@ -1,6 +1,19 @@
 export const FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE = "free_cancel_expired";
 
 const CHAT_OPEN_SERVICE_STATUSES = new Set(["accepted", "in_progress"]);
+const CHAT_NOTIFICATION_TYPES = new Set([
+  "service_request",
+  "service_accepted",
+  "worker_arrived",
+  "new_message",
+  "missed_call",
+  "incoming_call",
+  "proposal_received",
+  "proposal_accepted",
+  "proposal_rejected",
+  "counter_offer",
+  FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
+]);
 
 export function getServiceNotificationPath(
   type: string,
@@ -8,9 +21,10 @@ export function getServiceNotificationPath(
   serviceStatus?: string | null,
 ): string | null {
   const id = String(relatedId ?? "");
-  if (!/^\d+$/.test(id) || Number(id) <= 0) return null;
+  const numericId = Number(id);
+  if (!/^\d+$/.test(id) || !Number.isSafeInteger(numericId) || numericId <= 0) return null;
 
-  const shouldOpenChat = type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE
+  const shouldOpenChat = CHAT_NOTIFICATION_TYPES.has(type)
     && (
       serviceStatus === undefined
       || (serviceStatus !== null && CHAT_OPEN_SERVICE_STATUSES.has(serviceStatus))

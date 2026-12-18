@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useGlobalSocket } from "@/hooks/use-global-socket";
 import { useNativeApp } from "@/hooks/use-native-app";
+import { useKeyboardViewport } from "@/hooks/use-keyboard-viewport";
 import { useNetworkStatus } from "@/hooks/use-network-status";
 import { haptic } from "@/lib/haptics";
 import { BlockedAccountBanner, BlockedAccountHome } from "@/components/blocked-account-access";
@@ -29,6 +30,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     ? (user as any).blockedUntil
     : temporarySuspensionUntil;
   useNativeApp();
+  useKeyboardViewport();
   const [newJobAlert, setNewJobAlert] = useState<{ serviceId: number; title: string; description: string; address?: string } | null>(null);
   const [autoStartedServiceId, setAutoStartedServiceId] = useState<number | null>(null);
   const alertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -471,8 +473,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   const navItems = bottomNavItems();
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-background">
-      <header className="sticky top-0 z-50 w-full border-b border-primary/20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 safe-area-top">
+    <div
+      className="h-[100dvh] min-h-0 flex flex-col overflow-hidden bg-background"
+      style={{ height: "var(--app-visible-height, 100dvh)" }}
+    >
+      <header className="sticky top-0 z-50 w-full shrink-0 border-b border-primary/20 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 safe-area-top">
         <div className="container flex h-[72px] items-center justify-between px-4 md:px-8 max-w-7xl mx-auto">
           <div className="flex items-center gap-8">
             <Link href={isAdmin && !isRestrictedAccount ? "/admin" : "/"} className="flex items-center h-[72px]">
@@ -567,7 +572,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <div className="flex-1 flex min-w-0 overflow-hidden">
+      <div className="min-h-0 flex-1 flex min-w-0 overflow-hidden">
         {isAdmin && !isRestrictedAccount && (
           <aside className="hidden lg:flex flex-col w-60 shrink-0 border-r border-border/50 bg-card/40 overflow-y-auto">
             <nav className="flex-1 px-3 py-4 space-y-5">
@@ -618,11 +623,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           </aside>
         )}
 
-        {/* pb: alto del bottom nav + safe-area del gesto de Android/iOS. Capacitor
-            ya redimensiona el body al abrir el teclado; no sumar su alto otra
-            vez aquí porque reduce dos veces el área útil del contenido. */}
+        {/* El contenido principal es desplazable por sí mismo. La navegación y
+            el área segura viven en el flujo del shell, sin padding duplicado. */}
         <main
-          className="min-w-0 w-full max-w-full flex-1 flex flex-col overflow-y-auto overflow-x-clip pb-[calc(4.5rem_+_env(safe-area-inset-bottom,0px))] lg:pb-0"
+          className="min-h-0 min-w-0 w-full max-w-full flex-1 flex flex-col overflow-x-clip overflow-y-auto overscroll-contain"
         >
           {isRestrictedAccount && location !== "/profile" && location !== "/support" ? (
             <BlockedAccountHome
@@ -646,22 +650,22 @@ export default function Layout({ children }: { children: ReactNode }) {
               </button>
             </div>
             <div className="p-4">
-              <p className="font-semibold text-foreground text-sm leading-snug">{newJobAlert.title}</p>
+              <p className="min-w-0 [overflow-wrap:anywhere] font-semibold text-foreground text-sm leading-snug">{newJobAlert.title}</p>
               {newJobAlert.description && (
-                <p className="text-muted-foreground text-xs mt-1 line-clamp-2">{newJobAlert.description}</p>
+                <p className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-muted-foreground text-xs mt-1">{newJobAlert.description}</p>
               )}
               {newJobAlert.address && (
-                <p className="text-xs text-muted-foreground mt-1">📍 {newJobAlert.address}</p>
+                <p className="min-w-0 [overflow-wrap:anywhere] text-xs text-muted-foreground mt-1">📍 {newJobAlert.address}</p>
               )}
-              <div className="flex gap-2 mt-3">
+              <div className="flex flex-wrap gap-2 mt-3">
                 <Button
                   size="sm"
-                  className="flex-1 fixgo-gradient font-bold text-white text-xs"
+                  className="min-w-0 flex-1 whitespace-normal leading-tight fixgo-gradient font-bold text-white text-xs"
                   onClick={() => { setLocation(`/services/${newJobAlert.serviceId}`); setNewJobAlert(null); }}
                 >
                   Ver publicación
                 </Button>
-                <Button size="sm" variant="outline" className="text-xs" onClick={() => setNewJobAlert(null)}>
+                <Button size="sm" variant="outline" className="min-w-0 whitespace-normal leading-tight text-xs" onClick={() => setNewJobAlert(null)}>
                   Ignorar
                 </Button>
               </div>
@@ -742,7 +746,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           )}
 
-          <nav className="fixed bottom-0 left-0 right-0 z-50 bg-card/95 backdrop-blur border-t border-border/50 lg:hidden safe-area-bottom">
+          <nav className="relative z-50 shrink-0 bg-card/95 backdrop-blur border-t border-border/50 lg:hidden safe-area-bottom">
             <div className="flex items-center justify-around max-w-lg mx-auto h-16 px-1">
               {navItems.map(({ href, icon: Icon, label }) => {
                 const active = href === '/' ? location === '/' : isActive(href);

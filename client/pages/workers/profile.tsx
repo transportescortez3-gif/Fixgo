@@ -741,6 +741,9 @@ export default function WorkerProfile() {
           clientAddress={(serviceData as any)?.address || null}
           clientLat={typeof (serviceData as any)?.lat === "number" ? (serviceData as any).lat : null}
           clientLng={typeof (serviceData as any)?.lng === "number" ? (serviceData as any).lng : null}
+          originAddress={(serviceData as any)?.originAddress ?? null}
+          destinationAddress={(serviceData as any)?.destinationAddress ?? null}
+          isFreightService={(serviceData as any)?.category?.platform === "fletes"}
         />
       )}
     </div>

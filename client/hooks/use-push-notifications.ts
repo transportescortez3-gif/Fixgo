@@ -1,8 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "./use-auth";
 import { registerWebPush, isWebPushConfigured } from "@/lib/firebase-messaging";
 import { APP_URL } from "@/lib/app-config";
+import { createPushTokenSync, PUSH_TOKEN_RETRY_DELAYS } from "@/lib/push-token-sync";
+import { setPushRegistrationStatus } from "@/lib/push-registration-status";
 import {
   FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
   getServiceNotificationPath,
@@ -24,13 +26,19 @@ function reportPushSetupIssue(code: string) {
   } catch {}
 }
 
-async function registerFcmToken(token: string, platform: "native" | "web" = "native") {
+async function registerFcmToken(
+  token: string,
+  platform: "native" | "web" = "native",
+  sessionToken?: string,
+  isCurrentSession: () => boolean = () => true,
+) {
   try {
-    const jwt = localStorage.getItem("fixgo_token");
+    const jwt = sessionToken ?? localStorage.getItem("fixgo_token");
     if (!jwt) {
       reportPushSetupIssue("token-save-skipped-no-session");
-      return;
+      return false;
     }
+    if (!isCurrentSession()) return false;
     const response = await fetch(`${Capacitor.isNativePlatform() ? APP_URL : ""}/api/notifications/fcm-token`, {
       method: "POST",
       headers: {
@@ -38,17 +46,22 @@ async function registerFcmToken(token: string, platform: "native" | "web" = "nat
         "Authorization": `Bearer ${jwt}`,
       },
       body: JSON.stringify({ token, platform }),
+      signal: AbortSignal.timeout(15_000),
     });
+    if (!isCurrentSession()) return false;
     if (!response.ok) {
       reportPushSetupIssue(`token-save-http-${response.status}`);
-      return;
+      return false;
     }
     const result = await response.json().catch(() => null);
     if (result?.firebaseConfigured === false) {
       reportPushSetupIssue("server-firebase-not-configured");
+      return false;
     }
+    return result?.ok === true;
   } catch {
     reportPushSetupIssue("token-save-network-error");
+    return false;
   }
 }
 
@@ -103,68 +116,153 @@ async function navigateFromPushData(data: Record<string, any>) {
       });
       if (res.ok) {
         const service = await res.json();
-        if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
+        if (!INACTIVE_SERVICE_STATUSES.has(service?.status)) {
           window.location.href = getServiceNotificationPath(type, id, service?.status) ?? `/services/${id}`;
-        } else if (!INACTIVE_SERVICE_STATUSES.has(service?.status)) {
+        } else if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
           window.location.href = `/services/${id}`;
         }
+      } else if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
+        window.location.href = `/services/${id}`;
       }
     } catch {
-      window.location.href = type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE
-        ? getServiceNotificationPath(type, id) ?? `/services/${id}`
-        : `/services/${id}`;
+      window.location.href = getServiceNotificationPath(type, id) ?? `/services/${id}`;
     }
   }
 }
 
 export function usePushNotifications() {
   const { user } = useAuth();
+  const sessionToken = typeof window === "undefined" ? null : localStorage.getItem("fixgo_token");
+  const hasRequestedNativePermission = useRef(false);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !sessionToken) return;
+    let cancelled = false;
+    const userId = user.id;
+    const isCurrentSession = () => !cancelled
+      && localStorage.getItem("fixgo_token") === sessionToken;
 
     if (Capacitor.isNativePlatform()) {
       let cleanup: (() => void) | undefined;
-      let cancelled = false;
+      let retryRegistration: ReturnType<typeof setTimeout> | undefined;
+      let registrationWatchdog: ReturnType<typeof setTimeout> | undefined;
+      let registrationAttempts = 0;
+      let registering = false;
+      let pushModule: typeof import("@capacitor/push-notifications").PushNotifications | undefined;
+      const tokenSync = createPushTokenSync({
+        save: (value) => registerFcmToken(value, "native", sessionToken, isCurrentSession),
+        status: (state) => setPushRegistrationStatus(userId, state),
+      });
+      const clearRegistrationRetry = () => {
+        if (retryRegistration) clearTimeout(retryRegistration);
+        retryRegistration = undefined;
+      };
+      const clearRegistrationWatchdog = () => {
+        if (registrationWatchdog) clearTimeout(registrationWatchdog);
+        registrationWatchdog = undefined;
+      };
+      const scheduleRegistrationRetry = () => {
+        clearRegistrationWatchdog();
+        if (cancelled || retryRegistration || registrationAttempts >= PUSH_TOKEN_RETRY_DELAYS.length) return;
+        const delay = PUSH_TOKEN_RETRY_DELAYS[registrationAttempts++];
+        retryRegistration = setTimeout(() => {
+          retryRegistration = undefined;
+          void recoverRegistration();
+        }, delay);
+      };
+      const recoverRegistration = async (requestPermission = false) => {
+        if (cancelled || !isCurrentSession() || !pushModule || registering) return;
+        registering = true;
+        setPushRegistrationStatus(userId, "pending");
+        try {
+          let permission = await pushModule.checkPermissions();
+          if (requestPermission && permission.receive !== "granted") {
+            permission = await pushModule.requestPermissions();
+          }
+          if (cancelled || !isCurrentSession()) return;
+          if (permission.receive !== "granted") {
+            setPushRegistrationStatus(userId, "failed");
+            reportPushSetupIssue("native-notification-permission-not-granted");
+            return;
+          }
+          clearRegistrationRetry();
+          tokenSync.retry();
+          clearRegistrationWatchdog();
+          // register() resolves before Firebase returns the token. Recover if
+          // neither the registration nor error callback ever arrives.
+          registrationWatchdog = setTimeout(() => {
+            registrationWatchdog = undefined;
+            if (isCurrentSession()) setPushRegistrationStatus(userId, "failed");
+            reportPushSetupIssue("native-registration-token-timeout");
+            scheduleRegistrationRetry();
+          }, 15_000);
+          await pushModule.register();
+        } catch {
+          if (isCurrentSession()) setPushRegistrationStatus(userId, "failed");
+          reportPushSetupIssue("native-registration-retry-failed");
+          scheduleRegistrationRetry();
+        } finally {
+          registering = false;
+        }
+      };
       const timer = window.setTimeout(() => {
         (async () => {
           try {
-            const { PushNotifications } = await import(/* @vite-ignore */"@capacitor/push-notifications");
-            if (cancelled) return;
+            const [{ PushNotifications }, { App }] = await Promise.all([
+              import("@capacitor/push-notifications"),
+              import("@capacitor/app"),
+            ]);
+            if (cancelled || !isCurrentSession()) return;
+            pushModule = PushNotifications;
 
             // Instalar los listeners antes de registrar para no perder el
             // token inicial ni una acción de una notificación pendiente.
             const regHandler = await PushNotifications.addListener("registration", async (token) => {
-              await registerFcmToken(token.value, "native");
+              if (!isCurrentSession()) return;
+              clearRegistrationWatchdog();
+              registrationAttempts = 0;
+              clearRegistrationRetry();
+              tokenSync.setToken(token.value);
             });
 
             const errorHandler = await PushNotifications.addListener("registrationError", () => {
+              if (!isCurrentSession()) return;
+              setPushRegistrationStatus(userId, "failed");
               reportPushSetupIssue("native-registration-error");
+              scheduleRegistrationRetry();
             });
 
             const actionHandler = await PushNotifications.addListener("pushNotificationActionPerformed", async (action) => {
               await navigateFromPushData(action.notification.data || {});
             });
+            const appStateHandler = await App.addListener("appStateChange", ({ isActive }) => {
+              if (isActive) void recoverRegistration();
+            });
+            const onOnline = () => { void recoverRegistration(); };
+            const onRetry = () => { void recoverRegistration(); };
+            window.addEventListener("online", onOnline);
+            window.addEventListener("fixgo:retry-push", onRetry);
 
             cleanup = () => {
               void regHandler.remove();
               void errorHandler.remove();
               void actionHandler.remove();
+              void appStateHandler.remove();
+              window.removeEventListener("online", onOnline);
+              window.removeEventListener("fixgo:retry-push", onRetry);
+              clearRegistrationRetry();
+              clearRegistrationWatchdog();
+              tokenSync.dispose();
             };
 
-            // Pedir el permiso después de que el plugin esté listo. Los
-            // listeners ya están instalados para no perder eventos durante
-            // el diálogo ni el token inicial.
-            const permission = await PushNotifications.requestPermissions();
-            if (cancelled) return;
-            if (permission.receive !== "granted") {
-              reportPushSetupIssue("native-notification-permission-not-granted");
-              return;
-            }
-
-            await PushNotifications.register();
+            // Ask once during startup. App resume and manual retry only check;
+            // they never repeat the Android permission dialog.
+            const shouldRequestPermission = !hasRequestedNativePermission.current;
+            hasRequestedNativePermission.current = true;
+            await recoverRegistration(shouldRequestPermission);
           } catch {
             reportPushSetupIssue("native-push-initialization-failed");
+            setPushRegistrationStatus(userId, "failed");
           }
         })();
       }, NATIVE_PUSH_START_DELAY_MS);
@@ -172,13 +270,14 @@ export function usePushNotifications() {
       return () => {
         cancelled = true;
         window.clearTimeout(timer);
+        tokenSync.dispose();
         cleanup?.();
       };
     }
 
     if (isWebPushConfigured()) {
       registerWebPush().then((token) => {
-        if (token) registerFcmToken(token, "web");
+        if (token) void registerFcmToken(token, "web", sessionToken, isCurrentSession);
         else reportPushSetupIssue("web-token-unavailable");
       }).catch(() => reportPushSetupIssue("web-registration-failed"));
 
@@ -190,5 +289,5 @@ export function usePushNotifications() {
       navigator.serviceWorker?.addEventListener("message", onSwMessage);
       return () => navigator.serviceWorker?.removeEventListener("message", onSwMessage);
     }
-  }, [user?.id]);
+  }, [user?.id, user?.role, sessionToken]);
 }

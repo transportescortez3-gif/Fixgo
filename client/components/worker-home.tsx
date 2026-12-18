@@ -646,10 +646,10 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
                   <button onClick={() => setSelectedService(null)} className="text-muted-foreground hover:text-foreground text-lg leading-none flex-shrink-0">✕</button>
                 </div>
 
-                <div>
-                  <p className="text-lg font-black text-foreground leading-tight">{selectedService.title}</p>
+                <div className="min-w-0">
+                  <p className="min-w-0 [overflow-wrap:anywhere] text-lg font-black text-foreground leading-tight">{selectedService.title}</p>
                   {selectedService.description && (
-                    <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{selectedService.description}</p>
+                    <p className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-sm text-muted-foreground mt-1">{selectedService.description}</p>
                   )}
                 </div>
 
@@ -667,9 +667,9 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
                 </div>
 
                 {selectedService.address && (
-                  <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <div className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
                     <MapPin className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-                    <span className="line-clamp-1">{selectedService.address}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{selectedService.address}</span>
                   </div>
                 )}
 
@@ -715,6 +715,9 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
           serviceStatus={activeChatService.status}
           freeCancelUntil={activeChatService.freeCancelUntil}
           workerSelfieCompleted={!!activeChatService.workerSelfieUrl}
+          originAddress={activeChatService.originAddress ?? null}
+          destinationAddress={activeChatService.destinationAddress ?? null}
+          isFreightService={activeChatService.category?.platform === "fletes"}
         />
       )}
 
@@ -745,7 +748,7 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
           </div>
 
           {showRequests && (
-            <div className="overflow-y-auto flex-1 px-3 pb-4 space-y-2">
+            <div className="min-w-0 max-w-full overflow-y-auto flex-1 px-3 pb-4 space-y-2">
               {isLoading ? (
                 <div className="space-y-2">
                   {[1, 2, 3].map(i => <Skeleton key={i} className="h-20 rounded-2xl" />)}
@@ -775,7 +778,7 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
                             setTimeout(() => { draggedRef.current = false; }, 50);
                           }
                         }}
-                        className={`rounded-2xl border overflow-hidden ${
+                        className={`min-w-0 max-w-full rounded-2xl border overflow-hidden ${
                           urgent ? "border-red-500/25 shadow-sm" : "border-2 border-primary shadow-[0_0_0_2px_rgba(26,140,248,0.35),0_0_20px_rgba(26,140,248,0.6)]"
                         }`}
                         style={{ touchAction: "pan-y" }}
@@ -791,7 +794,7 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
                             urgent ? "bg-red-950" : "bg-muted"
                           }`}
                         >
-                          <div className="flex gap-3 items-center">
+                          <div className="flex min-w-0 gap-3 items-start">
                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${urgent ? "bg-red-500/15" : "bg-green-500/15"}`}>
                               <span className="text-xl">{urgent ? "🔴" : "🟢"}</span>
                             </div>
@@ -808,9 +811,9 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
                                   </span>
                                 )}
                               </div>
-                              <p className="text-base font-black text-foreground leading-tight truncate">{service.title}</p>
+                              <p className="min-w-0 [overflow-wrap:anywhere] text-base font-black text-foreground leading-tight">{service.title}</p>
                               <div className="flex items-center gap-2 mt-1">
-                                <Badge variant="outline" className={`text-[9px] h-4 px-1.5 ${urgent ? "border-red-500/40 text-red-400" : "border-primary/30 text-primary"}`}>
+                                <Badge variant="outline" className={`h-auto max-w-full whitespace-normal [overflow-wrap:anywhere] text-[9px] px-1.5 ${urgent ? "border-red-500/40 text-red-400" : "border-primary/30 text-primary"}`}>
                                   {(service as any).subcategory?.name || service.category?.name || 'General'}
                                 </Badge>
                               </div>
@@ -821,7 +824,7 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
                                 className="mt-1.5"
                               />
                               {service.address && (
-                                <p className="text-[10px] text-muted-foreground truncate mt-0.5 flex items-center gap-1">
+                                <p className="min-w-0 [overflow-wrap:anywhere] text-[10px] text-muted-foreground mt-0.5 flex items-start gap-1">
                                   <MapPin className="w-2.5 h-2.5 flex-shrink-0" />{service.address}
                                 </p>
                               )}

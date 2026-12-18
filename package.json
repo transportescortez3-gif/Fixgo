@@ -39,7 +39,15 @@
     "test:notification-navigation": "tsx shared/notification-navigation.test.ts",
     "test:service-arrival-api": "tsx server/lib/service-arrival-policy.test.ts && tsx server/routes/service-arrival.integration.test.ts",
     "test:mobile-layout": "tsx client/lib/mobile-layout-contract.test.ts",
-    "test:subscription-days": "tsx shared/subscription-days.test.ts"
+    "test:subscription-days": "tsx shared/subscription-days.test.ts",
+    "test:agreement-google-maps": "tsx client/lib/agreement-google-maps.test.ts",
+    "test:service-request-permission-card": "tsx client/lib/service-request-permission-card-state.test.ts",
+    "test:worker-negotiation": "tsx client/lib/worker-negotiation.test.tsx",
+    "test:chat-navigation": "tsx client/lib/chat-navigation.test.ts",
+    "test:chat-service-state": "tsx client/lib/chat-service-state.test.ts",
+    "test:push-token-sync": "tsx client/lib/push-token-sync.test.ts",
+    "test:created-service-cache": "tsx client/lib/created-service-cache.test.ts",
+    "test:keyboard-viewport": "tsx client/lib/keyboard-viewport.test.ts"
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^8.0.1",

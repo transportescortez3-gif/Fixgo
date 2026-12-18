@@ -275,6 +275,7 @@ export function DirectChatSheet({
       className="fixed inset-0 z-[9999] flex flex-col"
       style={{
         background: "hsl(220 15% 5%)",
+        height: "var(--app-visible-height, 100dvh)",
         transform: visible ? "translateY(0)" : "translateY(100%)",
         transition: "transform 0.28s cubic-bezier(0.32,0.72,0,1)",
       }}
@@ -323,7 +324,7 @@ export function DirectChatSheet({
       />
 
       {/* ─── Mensajes ─── */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-2">
         {msgsLoading ? (
           <div className="flex justify-center py-10">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />

@@ -46,6 +46,8 @@ import { toast } from "sonner";
 import { Loader2, MapPin, Clock, Send, Star, AlertCircle, CheckCircle2, XCircle, MessageSquare, ThumbsUp, ThumbsDown, Zap, Image, Check, CheckCheck, RefreshCw, ShieldAlert, Lock, ShieldCheck, Camera, TicketCheck, User as UserIcon, MessageCircle, Crown, Phone, PhoneMissed, Wrench, Calendar, DollarSign } from "lucide-react";
 import { useCallContext } from "@/contexts/call-context";
 import { ProposalChatSheet } from "@/components/proposal-chat-sheet";
+import { WorkerNegotiationActions, WorkerServiceBudget } from "@/components/worker-negotiation-actions";
+import type { ChatEntryMode } from "@/lib/worker-negotiation";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -104,6 +106,11 @@ export default function ServiceDetail() {
   const lastChatPropRef = useRef<any>(null);
   const [serviceChatOpen, setServiceChatOpen] = useState(false);
   const [workerNegotiationChatOpen, setWorkerNegotiationChatOpen] = useState(false);
+  const [workerChatEntryMode, setWorkerChatEntryMode] = useState<ChatEntryMode>("message");
+  const openWorkerChat = (mode: ChatEntryMode = "message") => {
+    setWorkerChatEntryMode(mode);
+    setWorkerNegotiationChatOpen(true);
+  };
   const [localMessages, setLocalMessages] = useState<any[]>([]);
   const [typingIndicators, setTypingIndicators] = useState<{ userId: number; name: string }[]>([]);
   const [e2eOtherKey, setE2eOtherKey] = useState<string | null>(null);
@@ -193,12 +200,11 @@ export default function ServiceDetail() {
   // Estas declaraciones deben ir ANTES de los useEffect que las usan en sus deps
   const isOwner = service?.clientId === user?.id;
   const isAssigned = service?.workerId === user?.id;
-  const isPendingEarly = service?.status === 'pending';
+  const isNegotiationOpen = ['pending', 'alerting', 'open'].includes(service?.status ?? '');
   const { data: proposals, isLoading: proposalsLoading } = useGetServiceProposals(id, {
-    query: { enabled: !!id && isPendingEarly, refetchInterval: isPendingEarly ? 5000 : false } as any,
+    query: { enabled: !!id && isNegotiationOpen, refetchInterval: isNegotiationOpen ? 5000 : false } as any,
   });
   const isChatEnabled = !isAdmin && isChatOpen;
-
 
   const hasOpenChatIntent = typeof window !== "undefined"
     && new URLSearchParams(window.location.search).get("openChat") === "1";
@@ -208,7 +214,7 @@ export default function ServiceDetail() {
     const url = new URL(window.location.href);
     if (url.searchParams.get("openChat") !== "1") return;
     url.searchParams.delete("openChat");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
 
     if (service && !isAdmin && canAutoOpenServiceChatFromNotification(
       service.status,
@@ -402,7 +408,7 @@ export default function ServiceDetail() {
   const canCancel = isOwner && !['completed', 'cancelled'].includes(service.status ?? '');
   const canComplete = isOwner && service.status === 'in_progress';
   const canStart = false;
-  const isPending = ['pending', 'alerting', 'open'].includes(service.status ?? '');
+  const isPending = isNegotiationOpen;
   const alreadyProposed = (proposals as any[])?.some((p: any) => p.workerId === user?.id);
 
   const checkKycBeforeProposal = (): boolean => {
@@ -431,7 +437,7 @@ export default function ServiceDetail() {
       setProposalMessage(""); setProposalTime("");
       queryClient.invalidateQueries({ queryKey: getGetServiceProposalsQueryKey(id) });
       // Abrir el chat de negociación automáticamente
-      setTimeout(() => setWorkerNegotiationChatOpen(true), 400);
+      setTimeout(() => openWorkerChat(), 400);
     } catch (e: any) { toast.error(e?.response?.data?.error || "Error al enviar propuesta"); }
   };
 
@@ -638,7 +644,7 @@ export default function ServiceDetail() {
       <div className="flex min-w-0 flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="min-w-0 max-w-full">
           <div className="flex items-center gap-3 mb-2 flex-wrap">
-            <h1 className="text-3xl font-bold tracking-tight break-words min-w-0">{service.title}</h1>
+            <h1 className="text-3xl font-bold tracking-tight min-w-0 [overflow-wrap:anywhere]">{service.title}</h1>
             <Badge variant={service.status === 'completed' ? 'default' : service.status === 'cancelled' ? 'destructive' : 'secondary'} className={service.status === 'completed' ? 'bg-green-500' : ''}>
               {statusLabels[service.status] || service.status.toUpperCase()}
             </Badge>
@@ -872,12 +878,8 @@ export default function ServiceDetail() {
                 )}
               </div>
 
-              {isWorker && (service as any).budgetNote?.trim() && (
-                <div className="min-w-0 max-w-full rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
-                  <p className="text-xs font-semibold text-primary">Precio sugerido del cliente</p>
-                  <p className="text-base font-bold text-foreground [overflow-wrap:anywhere]">{(service as any).budgetNote}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Valor referencial. Puedes coordinar otro valor por chat.</p>
-                </div>
+              {isWorker && (
+                <WorkerServiceBudget note={(service as any).budgetNote} />
               )}
 
               {(service as any).imageUrls && (service as any).imageUrls.length > 0 && (
@@ -1035,11 +1037,10 @@ export default function ServiceDetail() {
               <CardContent className="min-w-0 space-y-4">
 
                 {/* Resumen del servicio visible solo para trabajadores */}
-                {isWorker && !alreadyProposed && (
-                  <div className="min-w-0 max-w-full p-3 rounded-xl border border-border/50 bg-muted/40 space-y-2">
-
+                {isWorker && (
+                  <div className="min-w-0 max-w-full p-3 rounded-xl bg-muted/40 border border-border/50 space-y-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Resumen del servicio</p>
-                    <p className="min-w-0 max-w-full [overflow-wrap:anywhere] text-sm font-medium leading-snug line-clamp-3 overflow-hidden">{service.description}</p>
+                    <p className="min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-wrap text-sm font-medium leading-snug">{service.description}</p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       {(service as any).originAddress && !hideAddressForWorker && (
                         <span className="flex min-w-0 items-start gap-1">
@@ -1089,11 +1090,11 @@ export default function ServiceDetail() {
                 {isWorker && !alreadyProposed && (subActive || subLimit("leads_per_month") > 0) && (
                   <div className="space-y-3">
                     <Button
-                      onClick={() => setWorkerNegotiationChatOpen(true)}
+                      onClick={() => openWorkerChat()}
                       className="w-full bg-primary text-white hover:bg-primary/90 font-bold"
                     >
                       <MessageCircle className="w-4 h-4 mr-2" />
-                      "Conectarme con este cliente"
+                      Conectarme con este cliente
                     </Button>
                   </div>
                 )}
@@ -1101,55 +1102,13 @@ export default function ServiceDetail() {
                 {isWorker && alreadyProposed && (() => {
                   const myProposal = proposals?.find((p: any) => p.workerId === user?.id);
                   if (!myProposal) return null;
-                  if (myProposal.status === 'rejected' || myProposal.status === 'accepted') return null;
-
-                  const canAcceptWork = ['pending', 'open_chat', 'countered'].includes(myProposal.status);
-                  const alreadyAccepted = myProposal.status === 'worker_accepted';
-
                   return (
-                    <div className="space-y-2">
-                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2 p-3 text-primary bg-primary/10 rounded-xl border border-primary/20">
-                        <div className="flex min-w-0 items-start gap-2">
-                          <Clock className="w-5 h-5 shrink-0 animate-pulse" />
-                          <div className="min-w-0">
-                            <p className="break-words font-semibold text-sm">
-                              {alreadyAccepted ? "¡Trabajo aceptado!" : "Propuesta enviada"}
-                            </p>
-                            <p className="break-words text-xs text-muted-foreground">
-                              {alreadyAccepted ? "Esperando confirmación del cliente" : "Esperando que el cliente conecte"}
-                            </p>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          className="h-8 shrink-0 whitespace-nowrap text-xs font-bold bg-primary text-white hover:bg-primary/90"
-                          onClick={() => setWorkerNegotiationChatOpen(true)}
-                        >
-                          <MessageCircle className="w-3.5 h-3.5 mr-1" />
-                          Chat
-                        </Button>
-                      </div>
-                      {canAcceptWork && (
-                        <Button
-                          className="w-full bg-green-600 hover:bg-green-500 text-white font-bold"
-                          onClick={async () => {
-                            try {
-                              await fetch(`/api/services/${id}/worker-accept`, {
-                                method: "POST",
-                                credentials: "include",
-                              });
-                              queryClient.invalidateQueries({ queryKey: getGetServiceProposalsQueryKey(id) });
-                              toast.success("¡Aceptaste el trabajo! Esperando confirmación del cliente.");
-                            } catch {
-                              toast.error("Error al aceptar el trabajo");
-                            }
-                          }}
-                        >
-                          <CheckCircle2 className="w-4 h-4 mr-2" />
-                          Aceptar Trabajo
-                        </Button>
-                      )}
-                    </div>
+                    <WorkerNegotiationActions
+                      status={myProposal.status}
+                      budgetNote={(service as any).budgetNote}
+                      onChat={() => openWorkerChat()}
+                      onPrice={() => openWorkerChat("price")}
+                    />
                   );
                 })()}
 
@@ -1248,9 +1207,11 @@ export default function ServiceDetail() {
             return (
               <ProposalChatSheet
                 open={workerNegotiationChatOpen}
+                initialEntryMode={workerChatEntryMode}
                 onOpenChange={(v) => {
                   setWorkerNegotiationChatOpen(v);
                   if (!v) {
+                    setWorkerChatEntryMode("message");
                     if (isRejected) {
                       // El experto salió del chat congelado → llevarlo a inicio,
                       // no dejarlo en la página de la publicación.
@@ -1274,6 +1235,9 @@ export default function ServiceDetail() {
                 serviceStatus={service.status}
                 freeCancelUntil={(service as any).freeCancelUntil}
                 workerSelfieCompleted={!!(service as any).workerSelfieUrl}
+                originAddress={(service as any).originAddress ?? null}
+                destinationAddress={(service as any).destinationAddress ?? null}
+                isFreightService={(service as any).category?.platform === "fletes"}
                 onCounter={isRejected ? undefined : async (pid) => {
                   const prop = (proposals as any[])?.find((p: any) => p.id === pid);
                   if (!prop) return;
@@ -1314,6 +1278,9 @@ export default function ServiceDetail() {
                 paymentMethod={(service as any).paymentMethod ?? null}
                 serviceStatus={(service as any).status ?? null}
                 freeCancelUntil={(service as any).freeCancelUntil}
+                originAddress={(service as any).originAddress ?? null}
+                destinationAddress={(service as any).destinationAddress ?? null}
+                isFreightService={(service as any).category?.platform === "fletes"}
                 onCounter={async (pid) => {
                   const prop = (proposals as any[])?.find((p: any) => p.id === pid);
                   if (!prop) return;
@@ -1403,6 +1370,9 @@ export default function ServiceDetail() {
                     clientAddress={(service as any).address || null}
                     clientLat={typeof (service as any).lat === "number" ? (service as any).lat : null}
                     clientLng={typeof (service as any).lng === "number" ? (service as any).lng : null}
+                    originAddress={(service as any).originAddress ?? null}
+                    destinationAddress={(service as any).destinationAddress ?? null}
+                    isFreightService={(service as any).category?.platform === "fletes"}
                     readOnly={isServiceClosed}
                     serviceStatus={service.status}
                     paymentMethod={(service as any).paymentMethod ?? null}

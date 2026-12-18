@@ -28,29 +28,6 @@ export function useNativeApp() {
       } catch {}
 
       try {
-        // Keyboard — ajustar scroll cuando aparece el teclado
-        const { Keyboard } = await import("@capacitor/keyboard");
-
-        const showHandler = await Keyboard.addListener("keyboardWillShow", (info) => {
-          document.documentElement.style.setProperty(
-            "--keyboard-height",
-            `${info.keyboardHeight}px`
-          );
-          document.documentElement.classList.add("keyboard-open");
-        });
-
-        const hideHandler = await Keyboard.addListener("keyboardWillHide", () => {
-          document.documentElement.style.setProperty("--keyboard-height", "0px");
-          document.documentElement.classList.remove("keyboard-open");
-        });
-
-        cleanupFns.push(() => {
-          showHandler.remove();
-          hideHandler.remove();
-        });
-      } catch {}
-
-      try {
         // App — botón Atrás de Android + deep links
         const { App } = await import("@capacitor/app");
 

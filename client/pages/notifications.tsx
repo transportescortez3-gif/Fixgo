@@ -19,6 +19,7 @@ import {
 const ACTIVE_TYPES = new Set([
   "service_request",
   "service_accepted",
+  "worker_arrived",
   FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
   "new_message",
   "missed_call",

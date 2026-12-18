@@ -55,7 +55,7 @@ export default function ActiveServiceQuickCard({
           openCard();
         }
       }}
-      className={`w-full text-left rounded-2xl border bg-card shadow-xl px-3 py-3 transition-transform active:scale-[0.98] ${
+      className={`w-full min-w-0 max-w-full text-left rounded-2xl border bg-card shadow-xl px-3 py-3 transition-transform active:scale-[0.98] ${
         workStarted
           ? "border-emerald-400/80 ring-2 ring-emerald-400/30 shadow-emerald-500/20 motion-safe:animate-pulse motion-reduce:animate-none"
           : "border-border/60"
@@ -67,7 +67,7 @@ export default function ActiveServiceQuickCard({
           <Briefcase className="w-5 h-5 text-primary" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-bold text-sm text-foreground truncate">{service.title}</p>
+          <p className="min-w-0 [overflow-wrap:anywhere] font-bold text-sm text-foreground">{service.title}</p>
           <span className={`inline-flex items-center gap-1 mt-1 text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
             workStarted
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
@@ -92,24 +92,13 @@ export default function ActiveServiceQuickCard({
             </p>
           )}
           {service.description && (
-            <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{service.description}</p>
+            <p className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-xs text-muted-foreground mt-1">{service.description}</p>
           )}
           <p className="text-[11px] text-green-400 font-semibold mt-1">
             Propuesta: aceptada{counterpartName ? ` · ${counterpartName}` : ""}
           </p>
         </div>
-        {workStarted ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              (onGoToJobs ?? onChat)();
-            }}
-            className="mt-1 inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 shrink-0 ring-2 ring-emerald-300/70 shadow-lg shadow-emerald-500/30 motion-safe:animate-pulse motion-reduce:animate-none"
-          >
-            Ir a Mis Trabajos <ArrowRight className="w-4 h-4 motion-safe:animate-bounce motion-reduce:animate-none" />
-          </button>
-        ) : (
+        {!workStarted && (
           <button
             type="button"
             onClick={(event) => {
@@ -123,6 +112,18 @@ export default function ActiveServiceQuickCard({
           </button>
         )}
       </div>
+      {workStarted && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            (onGoToJobs ?? onChat)();
+          }}
+          className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 ring-2 ring-emerald-300/70 shadow-lg shadow-emerald-500/30 motion-safe:animate-pulse motion-reduce:animate-none"
+        >
+          Ir a Mis Trabajos <ArrowRight className="w-4 h-4 motion-safe:animate-bounce motion-reduce:animate-none" />
+        </button>
+      )}
       {onArrive && !workStarted && !arrived && ["accepted", "in_progress"].includes(service.status) && (
         <div className="mt-3 space-y-2">
           <button

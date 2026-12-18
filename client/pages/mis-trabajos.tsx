@@ -3,6 +3,7 @@ import { useServiceArrivalGate } from "@/hooks/use-service-arrival-gate";
 import { hasValidServiceArrival } from "../../shared/service-arrival-policy";
 import { useSearch } from "wouter";
 import { consumeSecuritySelfieServiceId, parseSecuritySelfieServiceId } from "@/lib/security-selfie-request";
+import { reconcileCancelledServiceIds } from "@/lib/chat-service-state";
 import { useAuth } from "@/hooks/use-auth";
 import { useGlobalSocket } from "@/hooks/use-global-socket";
 import {
@@ -253,23 +254,23 @@ function ClientServiceCard({ service, onModalOpen, onModalClose, autoOpenChat, o
   };
 
   return (
-    <div className={`bg-card border rounded-xl overflow-hidden transition-all ${
+    <div className={`w-full min-w-0 max-w-full bg-card border rounded-xl overflow-hidden transition-all ${
       service.workStartedAt
         ? "border-emerald-400/80 ring-2 ring-emerald-400/30 shadow-lg shadow-emerald-500/10 motion-safe:animate-pulse motion-reduce:animate-none"
         : "border-border"
     }`}>
-      <div className="w-full text-left px-4 py-3 flex items-start gap-3">
+      <div className="w-full min-w-0 text-left px-4 py-3 flex items-start gap-3">
         <div className="mt-0.5 p-1.5 rounded-lg bg-primary/10 shrink-0">
           <Briefcase className="w-4 h-4 text-primary" />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-sm text-foreground truncate">{service.title}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] font-semibold text-sm text-foreground">{service.title}</span>
             <StatusBadge status={service.status} />
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{service.description}</p>
+          <p className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-xs text-muted-foreground mt-0.5">{service.description}</p>
           {service.category?.name && (
-            <span className="text-[10px] text-muted-foreground">{service.category.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] text-[10px] text-muted-foreground">{service.category.name}</span>
           )}
         </div>
       </div>
@@ -309,7 +310,7 @@ function ClientServiceCard({ service, onModalOpen, onModalClose, autoOpenChat, o
                           <span className="text-xs font-bold text-primary">{p.worker?.name?.[0]}</span>
                         )}
                       </div>
-                      <span className="text-xs font-semibold text-foreground truncate">{p.worker?.name}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold text-foreground">{p.worker?.name}</span>
                     </div>
                     <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
                       p.status === "pending" ? "bg-yellow-400/10 text-yellow-400" :
@@ -319,7 +320,7 @@ function ClientServiceCard({ service, onModalOpen, onModalClose, autoOpenChat, o
                       {p.status === "pending" ? "en revisión" : p.status === "accepted" ? "aceptada" : "rechazada"}
                     </span>
                   </div>
-                  {p.message && <p className="text-xs text-muted-foreground">{p.message}</p>}
+                  {p.message && <p className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-xs text-muted-foreground">{p.message}</p>}
                   {p.status === "pending" && (
                     <div className="flex gap-1.5 pt-1">
                       <Button
@@ -455,13 +456,13 @@ function ClientServiceCard({ service, onModalOpen, onModalClose, autoOpenChat, o
               {service.description && (
                 <div>
                   <p className="text-xs text-muted-foreground mb-0.5">Descripción</p>
-                  <p className="min-w-0 max-w-full [overflow-wrap:anywhere] text-sm text-foreground line-clamp-4 overflow-hidden">{service.description}</p>
+                  <p className="min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-wrap text-sm text-foreground">{service.description}</p>
                 </div>
               )}
               {service.address && (
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <div className="flex min-w-0 items-start gap-1.5 text-xs text-muted-foreground">
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  {service.address}
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{service.address}</span>
                 </div>
               )}
               {service.worker && (
@@ -475,7 +476,7 @@ function ClientServiceCard({ service, onModalOpen, onModalClose, autoOpenChat, o
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-foreground truncate">{service.worker.name}</p>
+                      <p className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold text-foreground">{service.worker.name}</p>
                       <p className="text-[10px] text-muted-foreground">Experto conectado</p>
                     </div>
                   </div>
@@ -605,6 +606,9 @@ function ClientServiceCard({ service, onModalOpen, onModalClose, autoOpenChat, o
           paymentMethod={service.paymentMethod}
           requestQuote={!!service.requestQuote}
           freeCancelUntil={service.freeCancelUntil}
+          originAddress={service.originAddress ?? null}
+          destinationAddress={service.destinationAddress ?? null}
+          isFreightService={service.category?.platform === "fletes"}
         />
       )}
 
@@ -886,23 +890,23 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
   };
 
   return (
-    <div className={`bg-card border rounded-xl overflow-hidden transition-all ${
+    <div className={`w-full min-w-0 max-w-full bg-card border rounded-xl overflow-hidden transition-all ${
       svc.workStartedAt
         ? "border-emerald-400/80 ring-2 ring-emerald-400/30 shadow-lg shadow-emerald-500/10 motion-safe:animate-pulse motion-reduce:animate-none"
         : "border-border"
     }`}>
-      <div className="w-full text-left px-4 py-3 flex items-start gap-3">
+      <div className="w-full min-w-0 text-left px-4 py-3 flex items-start gap-3">
         <div className="mt-0.5 p-1.5 rounded-lg bg-primary/10 shrink-0">
           <Briefcase className="w-4 h-4 text-primary" />
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-semibold text-sm text-foreground truncate">{svc.title}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] font-semibold text-sm text-foreground">{svc.title}</span>
             <StatusBadge status={effectiveStatus} />
           </div>
-          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{svc.description}</p>
+          <p className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-xs text-muted-foreground mt-0.5">{svc.description}</p>
           {svc.category?.name && (
-            <span className="text-[10px] text-muted-foreground">{svc.category.name}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] text-[10px] text-muted-foreground">{svc.category.name}</span>
           )}
         </div>
       </div>
@@ -935,7 +939,7 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
           {svc.description && (
             <div>
               <p className="text-xs text-muted-foreground mb-0.5">Descripción del trabajo</p>
-              <p className="min-w-0 max-w-full [overflow-wrap:anywhere] text-sm text-foreground line-clamp-4 overflow-hidden">{svc.description}</p>
+              <p className="min-w-0 max-w-full [overflow-wrap:anywhere] whitespace-pre-wrap text-sm text-foreground">{svc.description}</p>
             </div>
           )}
           {(svc as any).originAddress && !!svc.freeCancelUntil && !freeCancelActive && (
@@ -972,7 +976,7 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-foreground truncate">{svc.client?.name ?? "Cliente"}</p>
+                <p className="min-w-0 [overflow-wrap:anywhere] text-xs font-semibold text-foreground">{svc.client?.name ?? "Cliente"}</p>
                 <p className="text-[10px] text-muted-foreground">Cliente del trabajo</p>
               </div>
             </div>
@@ -1129,6 +1133,9 @@ function WorkerJobCard({ proposal, autoRate, autoOpenChat, onAutoOpenHandled, on
           serviceStatus={effectiveStatus}
           freeCancelUntil={svc.freeCancelUntil}
           workerSelfieCompleted={workerSelfieCompleted}
+          originAddress={svc.originAddress ?? null}
+          destinationAddress={svc.destinationAddress ?? null}
+          isFreightService={svc.category?.platform === "fletes"}
         />
       )}
 
@@ -1310,6 +1317,16 @@ export default function MisTrabajos() {
 
   const { data: proposals = [], isLoading: proposalsLoading } = useMyProposals(!!isWorker);
 
+  useEffect(() => {
+    const currentServiceStates = proposals
+      .map((proposal: any) => proposal.service)
+      .filter((service: any) => service?.id && service.status != null);
+    if (currentServiceStates.length === 0) return;
+    setCancelledServiceIds(current =>
+      reconcileCancelledServiceIds(current, currentServiceStates)
+    );
+  }, [proposals]);
+
   useGlobalSocket(user?.id ?? null, {
     onCancellationCharge: () => {
       queryClient.invalidateQueries({ queryKey: MY_CHARGES_QUERY_KEY });
@@ -1322,6 +1339,11 @@ export default function MisTrabajos() {
     onServiceUpdated: (data) => {
       if (isWorker && data.status === "completed") {
         setCompletedServiceId(data.serviceId);
+        setCancelledServiceIds(prev => {
+          const next = new Set(prev);
+          next.delete(data.serviceId);
+          return next;
+        });
         queryClient.invalidateQueries({ queryKey: ["proposals", "my"] });
         return;
       }
@@ -1332,6 +1354,12 @@ export default function MisTrabajos() {
       }
       // in_progress = otro trabajador fue aceptado → actualizar propuestas para quitar las rechazadas
       if (isWorker && data.status === "in_progress") {
+        setCancelledServiceIds(prev => {
+          if (!prev.has(data.serviceId)) return prev;
+          const next = new Set(prev);
+          next.delete(data.serviceId);
+          return next;
+        });
         queryClient.invalidateQueries({ queryKey: ["proposals", "my"] });
       }
       if (data.status !== "completed" && data.status !== "cancelled") {

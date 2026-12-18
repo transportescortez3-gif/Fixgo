@@ -773,6 +773,14 @@ export async function handleServiceTerminal(serviceId: number, assignedWorkerId?
       eq(alertSessionsTable.serviceId, serviceId),
       eq(alertSessionsTable.response, "pending"),
     ));
+  if (assignedWorkerId) {
+    await db.update(usersTable)
+      .set({ alertCooldownUntil: null })
+      .where(and(
+        eq(usersTable.id, assignedWorkerId),
+        isNotNull(usersTable.alertCooldownUntil),
+      ));
+  }
   const releasedWorkerIds = await releaseServiceAlertSlots(serviceId);
   const workerIds = new Set(releasedWorkerIds);
   if (assignedWorkerId) workerIds.add(assignedWorkerId);
@@ -1678,12 +1686,10 @@ export async function transitionToPassive(serviceId: number): Promise<void> {
 }
 
 export async function handleServiceTaken(serviceId: number, winnerWorkerId: number): Promise<void> {
-  // Cooldown de 1 hora para el ganador (evita spam, pero permite recibir nuevos trabajos rápido)
-  await invalidateOtherWorkerAlerts(
-    winnerWorkerId,
-    serviceId,
-    new Date(Date.now() + 60 * 60 * 1000),
-  );
+  // Mientras el experto tiene un trabajo aceptado o en curso, el motor ya lo
+  // excluye por servicio activo; no aplicar cooldown fijo de 1 hora al pactar
+  // para que vuelva a recibir alertas apenas termine o se cancele el trabajo.
+  await invalidateOtherWorkerAlerts(winnerWorkerId, serviceId);
 
   emitToService(serviceId, "service:taken", { serviceId });
   await handleServiceTerminal(serviceId, winnerWorkerId);

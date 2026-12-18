@@ -2154,6 +2154,9 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
             clientAddress={chatSvc?.address || null}
             clientLat={typeof chatSvc?.lat === "number" ? chatSvc.lat : null}
             clientLng={typeof chatSvc?.lng === "number" ? chatSvc.lng : null}
+            originAddress={chatSvc?.originAddress ?? null}
+            destinationAddress={chatSvc?.destinationAddress ?? null}
+            isFreightService={chatSvc?.category?.platform === "fletes"}
           />
         );
       })()}

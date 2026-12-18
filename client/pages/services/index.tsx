@@ -91,6 +91,7 @@ export default function ServicesList() {
     serviceId: number; workerId: number; workerName: string; workerAvatar?: string | null;
     otherUserId: number; budgetNote?: string | null; requestQuote?: boolean;
     serviceStatus?: string | null; paymentMethod?: string | null; freeCancelUntil?: string | null;
+    originAddress?: string | null; destinationAddress?: string | null; isFreightService?: boolean;
   } | null>(null);
 
   // Traer todos los servicios (sin paginación) para poder deduplicar correctamente
@@ -153,6 +154,9 @@ export default function ServicesList() {
         serviceStatus: svc.status ?? null,
         paymentMethod: svc.paymentMethod ?? null,
         freeCancelUntil: svc.freeCancelUntil ?? null,
+        originAddress: svc.originAddress ?? null,
+        destinationAddress: svc.destinationAddress ?? null,
+        isFreightService: svc.category?.platform === "fletes",
       });
     } else {
       // Sin trabajo activo → ir al centro de soporte para reportar
@@ -360,6 +364,9 @@ export default function ServicesList() {
           serviceStatus={serviceChat.serviceStatus ?? null}
           paymentMethod={serviceChat.paymentMethod ?? null}
           freeCancelUntil={serviceChat.freeCancelUntil ?? null}
+          originAddress={serviceChat.originAddress ?? null}
+          destinationAddress={serviceChat.destinationAddress ?? null}
+          isFreightService={serviceChat.isFreightService}
         />
       )}
 
