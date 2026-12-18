@@ -21,6 +21,7 @@ import { isWorkerPayoutComplete, PROFILE_INCOMPLETE_MESSAGE } from "../lib/worke
 import { finalizeCompletionSideEffects } from "../lib/complete-service";
 import { removeAllChatAttachmentObjects, removeE2EChatAttachments } from "../lib/chat-attachments";
 import { recordSecuritySelfie } from "../lib/security-selfies";
+import { canConfirmFreightOrigin } from "../lib/freight-origin-confirmation";
 import { getLateCancellationAction, getSuspensionDurationHours } from "../lib/suspension-policy";
 import {
   arrivalBlockMessage,
@@ -57,6 +58,10 @@ const ArrivalLocationBody = z.object({
   lng: z.number().finite().min(-180).max(180),
   accuracy: z.number().finite().min(0),
   timestamp: z.number().finite(),
+});
+const FreightOriginBody = z.object({
+  lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180),
 });
 
 const clientTable = alias(usersTable, "client");
@@ -303,6 +308,27 @@ router.post("/services", authenticate, async (req: AuthRequest, res): Promise<vo
     return;
   }
 
+  const [requestCategory] = await db.select({ platform: categoriesTable.platform })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.id, parsed.data.categoryId))
+    .limit(1);
+  if (
+    requestCategory?.platform === "fletes"
+    && (
+      parsed.data.lat == null
+      || parsed.data.lng == null
+      || !Number.isFinite(parsed.data.lat)
+      || !Number.isFinite(parsed.data.lng)
+      || parsed.data.lat < -90
+      || parsed.data.lat > 90
+      || parsed.data.lng < -180
+      || parsed.data.lng > 180
+    )
+  ) {
+    res.status(400).json({ error: "Los fletes requieren seleccionar el punto de origen en Google Maps" });
+    return;
+  }
+
   const directWorkerId = parsed.data.directWorkerId ?? null;
 
   const [service] = await db.insert(servicesTable).values({
@@ -379,6 +405,72 @@ router.get("/services/:id", authenticate, async (req: AuthRequest, res): Promise
   }
 
   res.json(service);
+});
+
+router.post("/services/:id/confirm-freight-origin", authenticate, async (req: AuthRequest, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = /^\d+$/.test(rawId) ? Number(rawId) : Number.NaN;
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Servicio inválido" });
+    return;
+  }
+  if (req.userRole !== "client") {
+    res.status(403).json({ error: "Solo el cliente dueño puede confirmar el origen" });
+    return;
+  }
+  const payload = FreightOriginBody.safeParse(req.body);
+  if (!payload.success) {
+    res.status(400).json({ error: "Selecciona un origen válido en Google Maps" });
+    return;
+  }
+
+  const [service] = await db.select().from(servicesTable)
+    .where(eq(servicesTable.id, id))
+    .limit(1);
+  if (!service) {
+    res.status(404).json({ error: "Servicio no encontrado" });
+    return;
+  }
+  if (service.clientId !== req.userId) {
+    res.status(404).json({ error: "Servicio no encontrado" });
+    return;
+  }
+  const [category] = await db.select({ platform: categoriesTable.platform })
+    .from(categoriesTable)
+    .where(eq(categoriesTable.id, service.categoryId))
+    .limit(1);
+  if (!canConfirmFreightOrigin({
+    service,
+    categoryPlatform: category?.platform,
+    userId: req.userId!,
+    userRole: req.userRole,
+  })) {
+    res.status(409).json({ error: "Este flete ya no permite confirmar el origen o no necesita actualización" });
+    return;
+  }
+
+  const [updated] = await db.update(servicesTable)
+    .set({ lat: payload.data.lat, lng: payload.data.lng })
+    .where(and(
+      eq(servicesTable.id, id),
+      eq(servicesTable.clientId, req.userId!),
+      eq(servicesTable.categoryId, service.categoryId),
+      inArray(servicesTable.status, ["accepted", "in_progress"]),
+      isNull(servicesTable.lat),
+      isNull(servicesTable.lng),
+      isNull(servicesTable.workerArrivedAt),
+    ))
+    .returning();
+  if (!updated) {
+    res.status(409).json({ error: "El origen cambió; actualiza la pantalla e inténtalo de nuevo" });
+    return;
+  }
+
+  const updatePayload = { serviceId: id, status: updated.status };
+  emitToService(id, "service_updated", updatePayload);
+  emitToUser(updated.clientId, "service_updated", updatePayload);
+  if (updated.workerId) emitToUser(updated.workerId, "service_updated", updatePayload);
+  res.json(await getServiceWithRelations(id));
 });
 
 router.patch("/services/:id", authenticate, async (req: AuthRequest, res): Promise<void> => {

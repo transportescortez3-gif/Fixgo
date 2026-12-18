@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Star, MapPin, Clock, ChevronRight, ChevronUp, ChevronDown, Zap, Navigation, ShieldCheck, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { NativeMap, type NativeMapHandle, type NativeMarkerSpec, type NativeCircleSpec } from "./native-map";
 import { getLastKnownPosition, getGeolocationStatus, onGeolocationStatusChange, watchPosition, type GeoStatus } from "@/lib/geolocation";
 import { GeoPermissionBanner } from "./geo-permission-banner";
@@ -213,6 +213,7 @@ function WorkerMap({ userLat, userLng, accuracy, services, isAvailable, onServic
 export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const search = useSearch();
   const queryClient = useQueryClient();
   const arriveServiceMutation = useArriveService();
   const startServiceMutation = useStartService();
@@ -372,10 +373,51 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
   const allPendingServices = (openServicesData?.services) || [];
   const workerActiveServices: any[] = ((workerServicesData as any)?.services || [])
     .filter((service: any) => ["accepted", "in_progress"].includes(service.status));
-  const activeWorkerService = workerActiveServices[0] ?? null;
+  const focusRaw = new URLSearchParams(search).get("focusServiceId");
+  const focusId = focusRaw && /^\d+$/.test(focusRaw) ? Number(focusRaw) : null;
+  const activeWorkerService = focusRaw !== null
+    ? workerActiveServices.find((service: any) => service.id === focusId) ?? null
+    : workerActiveServices[0] ?? null;
   const workerCategoryId = (user as any).categoryId;
   const workerCategory = (categoriesData as any[])?.find((c: any) => c.id === workerCategoryId);
   const professionIcon = workerCategory?.icon || undefined;
+
+  const handleHomeSecuritySelfie = async (serviceId: number, objectPath: string): Promise<boolean> => {
+    try {
+      const token = localStorage.getItem("fixgo_token");
+      const response = await fetch("/api/security-selfies", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ objectPath, serviceId }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || "No se pudo registrar la selfie");
+
+      const takenAt = new Date().toISOString();
+      queryClient.setQueriesData(
+        { queryKey: getListServicesQueryKey() },
+        (current: any) => {
+          const patchService = (service: any) => service?.id === serviceId
+            ? { ...service, workerSelfieUrl: objectPath, workerSelfieTakenAt: takenAt }
+            : service;
+          if (Array.isArray(current)) return current.map(patchService);
+          if (Array.isArray(current?.services)) {
+            return { ...current, services: current.services.map(patchService) };
+          }
+          return current;
+        },
+      );
+      await queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
+      toast.success("Selfie registrada. La dirección ya está disponible.");
+      return true;
+    } catch (error: any) {
+      toast.error(error?.message || "No se pudo registrar la selfie");
+      return false;
+    }
+  };
 
   // Fase 2 — Bandeja (segundo plano): el servidor ya filtró por categoría y
   // emitió solo a este worker. Aquí NO filtramos por distancia (el motor
@@ -554,6 +596,7 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
           !activeWorkerService.clientCompletedAt && (
           <ActiveServiceQuickCard
             service={activeWorkerService}
+            isWorker
             arrivalTrackingEnabled={visible !== false}
             counterpartName={activeWorkerService.client?.name}
             onChat={() => setActiveChatService(activeWorkerService)}
@@ -584,6 +627,7 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
             )}
             starting={startServiceMutation.isPending}
             onGoToJobs={() => setLocation("/mis-trabajos")}
+            onSecuritySelfie={(objectPath) => handleHomeSecuritySelfie(activeWorkerService.id, objectPath)}
           />
         )}
 
@@ -715,9 +759,6 @@ export default function WorkerHome({ visible }: { visible?: boolean } = {}) {
           serviceStatus={activeChatService.status}
           freeCancelUntil={activeChatService.freeCancelUntil}
           workerSelfieCompleted={!!activeChatService.workerSelfieUrl}
-          originAddress={activeChatService.originAddress ?? null}
-          destinationAddress={activeChatService.destinationAddress ?? null}
-          isFreightService={activeChatService.category?.platform === "fletes"}
         />
       )}
 

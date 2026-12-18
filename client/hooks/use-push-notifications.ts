@@ -102,6 +102,10 @@ async function navigateFromPushData(data: Record<string, any>) {
   }
 
   if (!id) return;
+  if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
+    window.location.href = getServiceNotificationPath(type, id) ?? "/";
+    return;
+  }
 
   if (ALWAYS_NAVIGATE_TYPES.has(type)) {
     window.location.href = `/services/${id}`;
@@ -118,11 +122,7 @@ async function navigateFromPushData(data: Record<string, any>) {
         const service = await res.json();
         if (!INACTIVE_SERVICE_STATUSES.has(service?.status)) {
           window.location.href = getServiceNotificationPath(type, id, service?.status) ?? `/services/${id}`;
-        } else if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
-          window.location.href = `/services/${id}`;
         }
-      } else if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
-        window.location.href = `/services/${id}`;
       }
     } catch {
       window.location.href = getServiceNotificationPath(type, id) ?? `/services/${id}`;

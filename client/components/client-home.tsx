@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useGetNearbyWorkers, useListCategories, useListServices, useGetServiceProposals, useAcceptProposal, useRejectProposal, getGetServiceProposalsQueryKey, getListServicesQueryKey, getServiceProposals } from "@/api";
+import { useGetNearbyWorkers, useListCategories, useListServices, useGetService, useGetServiceProposals, useAcceptProposal, useRejectProposal, getGetServiceQueryKey, getGetServiceProposalsQueryKey, getListServicesQueryKey, getServiceProposals } from "@/api";
 import { getSocket } from "@/hooks/use-socket";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useGlobalSocket } from "@/hooks/use-global-socket";
@@ -953,6 +953,19 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
   const [budgetAdjustOpen, setBudgetAdjustOpen] = useState(false);
   const [budgetInput, setBudgetInput] = useState("");
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!user?.id) return;
+    const rawServiceId = new URLSearchParams(search).get("focusServiceId");
+    if (!rawServiceId || !/^\d+$/.test(rawServiceId)) return;
+    const serviceId = Number(rawServiceId);
+    if (!Number.isSafeInteger(serviceId) || serviceId <= 0) return;
+    setSelectedJobId(serviceId);
+    setProposalsPanelOpen(false);
+    setCancelConfirm(false);
+  }, [search, user?.id]);
+  const { data: focusedService } = useGetService(selectedJobId ?? 0, {
+    query: { enabled: !!selectedJobId, staleTime: 0 } as any,
+  });
   // Propuestas recibidas directamente desde el socket (bypass React Query).
   // Se limpian cuando React Query trae sus propios datos o cuando cambia el servicio.
   const [socketProposals, setSocketProposals] = useState<{ serviceId: number; proposals: any[] } | null>(null);
@@ -1130,8 +1143,14 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
   // IMPORTANTE: si selectedJobId está seteado (por click del usuario o por evento socket),
   // buscar SOLO ese servicio — no caer al activePendingService que podría ser otro servicio.
   // Así activeServiceId siempre coincide con la key del cache de propuestas.
+  const focusedAssignedService = selectedJobId
+    && Number((focusedService as any)?.id) === selectedJobId
+    && Number((focusedService as any)?.clientId) === Number(user?.id)
+    && ["accepted", "in_progress"].includes((focusedService as any)?.status)
+    ? focusedService as any
+    : null;
   const selectedService = selectedJobId
-    ? (allActiveServices.find((s: any) => s.id === selectedJobId) ?? null)
+    ? (allActiveServices.find((s: any) => s.id === selectedJobId) ?? focusedAssignedService)
     : (activePendingService ?? allActiveServices[0] ?? null);
   // Si el servicio aún no cargó en allActiveServices, usar selectedJobId directamente
   // para que la query de propuestas lea la key correcta del cache.
@@ -1174,6 +1193,35 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
       .finally(() => {
         void queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() });
       });
+  };
+
+  const confirmLegacyFreightOrigin = async (
+    serviceId: number,
+    coordinates: { lat: number; lng: number },
+  ): Promise<boolean> => {
+    try {
+      const token = localStorage.getItem("fixgo_token");
+      const response = await fetch(`/api/services/${serviceId}/confirm-freight-origin`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(coordinates),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.error || "No se pudo confirmar el punto de recogida");
+      queryClient.setQueryData(getGetServiceQueryKey(serviceId), data);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: getListServicesQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetServiceQueryKey(serviceId) }),
+      ]);
+      toast.success("Punto de recogida confirmado. El experto ya puede verificar su llegada.");
+      return true;
+    } catch (error: any) {
+      toast.error(error?.message || "No se pudo confirmar el punto de recogida");
+      return false;
+    }
   };
 
   const handleRadarAction = async (action: RadarAction) => {
@@ -1518,6 +1566,7 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
                 status: "accepted",
               })}
               onGoToJobs={() => setLocation("/mis-trabajos")}
+              onConfirmOrigin={(coordinates) => confirmLegacyFreightOrigin(selectedService.id, coordinates)}
             />
           )}
 
@@ -2154,9 +2203,6 @@ export default function ClientHome({ visible }: { visible?: boolean } = {}) {
             clientAddress={chatSvc?.address || null}
             clientLat={typeof chatSvc?.lat === "number" ? chatSvc.lat : null}
             clientLng={typeof chatSvc?.lng === "number" ? chatSvc.lng : null}
-            originAddress={chatSvc?.originAddress ?? null}
-            destinationAddress={chatSvc?.destinationAddress ?? null}
-            isFreightService={chatSvc?.category?.platform === "fletes"}
           />
         );
       })()}

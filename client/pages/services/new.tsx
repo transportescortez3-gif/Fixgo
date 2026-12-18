@@ -21,6 +21,7 @@ import { getCategoryStyle } from "@/lib/category-icons";
 import { findServiceRequestSubcategory, getServiceRequestPrefill } from "@/lib/service-selection";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Link } from "wouter";
+import { getValidFreightOriginCoordinates } from "@/lib/freight-origin-coordinates";
 
 const serviceSchema = z.object({
   title: z.string().min(5, "El título debe tener al menos 5 caracteres"),
@@ -157,6 +158,13 @@ export default function NewService() {
       toast.error("Completa la dirección de origen y la dirección de destino");
       return;
     }
+    const validOriginCoords = isFleteCategory
+      ? getValidFreightOriginCoordinates(originCoords)
+      : null;
+    if (isFleteCategory && !validOriginCoords) {
+      toast.error("Selecciona el domicilio de origen desde las sugerencias de Google Maps para verificar la llegada del experto.");
+      return;
+    }
     if (!isFleteCategory && !data.address?.trim()) {
       toast.error("La dirección es obligatoria");
       return;
@@ -177,8 +185,8 @@ export default function NewService() {
       scheduledAt: data.scheduledAt ? new Date(data.scheduledAt).toISOString() : undefined,
       imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       isUrgent,
-      lat: serviceCoords?.lat ?? undefined,
-      lng: serviceCoords?.lng ?? undefined,
+      lat: (isFleteCategory ? validOriginCoords : serviceCoords)?.lat ?? undefined,
+      lng: (isFleteCategory ? validOriginCoords : serviceCoords)?.lng ?? undefined,
       originAddress: isFleteCategory ? originAddress.trim() : undefined,
       destinationAddress: isFleteCategory ? destinationAddress.trim() : undefined,
       subcategoryId: selectedSubcategoryId ?? undefined,
@@ -539,7 +547,10 @@ export default function NewService() {
                       <AddressAutocomplete
                         id={`${field.key}-address`}
                         value={field.value}
-                        onChange={field.setValue}
+                        onChange={(value) => {
+                          field.setValue(value);
+                          if (field.key === "origin") setOriginCoords(null);
+                        }}
                         onLatLng={(lat, lng) => field.coords({ lat, lng })}
                         placeholder={field.key === "origin" ? "Calle, número, comuna de origen..." : "Calle, número, comuna de destino..."}
                         className="text-sm"

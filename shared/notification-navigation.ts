@@ -12,7 +12,6 @@ const CHAT_NOTIFICATION_TYPES = new Set([
   "proposal_accepted",
   "proposal_rejected",
   "counter_offer",
-  FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
 ]);
 
 export function getServiceNotificationPath(
@@ -23,6 +22,10 @@ export function getServiceNotificationPath(
   const id = String(relatedId ?? "");
   const numericId = Number(id);
   if (!/^\d+$/.test(id) || !Number.isSafeInteger(numericId) || numericId <= 0) return null;
+
+  if (type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
+    return `/?focusServiceId=${id}`;
+  }
 
   const shouldOpenChat = CHAT_NOTIFICATION_TYPES.has(type)
     && (

@@ -38,6 +38,7 @@
     "test:cancelled-service-cache": "tsx client/lib/service-list-cache.test.ts",
     "test:notification-navigation": "tsx shared/notification-navigation.test.ts",
     "test:service-arrival-api": "tsx server/lib/service-arrival-policy.test.ts && tsx server/routes/service-arrival.integration.test.ts",
+    "test:freight-origin": "tsx client/lib/freight-origin-coordinates.test.ts && tsx server/lib/freight-origin-confirmation.test.ts",
     "test:mobile-layout": "tsx client/lib/mobile-layout-contract.test.ts",
     "test:subscription-days": "tsx shared/subscription-days.test.ts",
     "test:agreement-google-maps": "tsx client/lib/agreement-google-maps.test.ts",

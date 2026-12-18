@@ -22,6 +22,8 @@ async function main() {
   if (!address || typeof address === "string") throw new Error("Missing test server address");
 
   let serviceId: number | null = null;
+  let freightServiceId: number | null = null;
+  let freightCategoryId: number | null = null;
   const userIds: number[] = [];
   const request = (route: string, token: string, body?: unknown) => fetch(
     `http://127.0.0.1:${address.port}/api/${route}`,
@@ -50,6 +52,24 @@ async function main() {
       role: "worker",
     }).returning({ id: usersTable.id });
     userIds.push(worker.id);
+    const [freightCategory] = await db.insert(categoriesTable).values({
+      name: `Freight arrival test ${suffix}`,
+      platform: "fletes",
+    }).returning({ id: categoriesTable.id });
+    freightCategoryId = freightCategory.id;
+    const [freightService] = await db.insert(servicesTable).values({
+      title: "Freight pickup origin integration fixture",
+      description: "Synthetic freight for pickup confirmation checks",
+      status: "accepted",
+      clientId: client.id,
+      workerId: worker.id,
+      categoryId: freightCategory.id,
+      originAddress: "Pickup test address",
+      destinationAddress: "Delivery test address",
+      freeCancelUntil: new Date(Date.now() - 1),
+    }).returning({ id: servicesTable.id });
+    freightServiceId = freightService.id;
+
     const [service] = await db.insert(servicesTable).values({
       title: "Arrival GPS integration fixture",
       description: "Synthetic request for route regression checks",
@@ -63,6 +83,7 @@ async function main() {
     }).returning({ id: servicesTable.id });
     serviceId = service.id;
     const token = signToken({ id: worker.id, email: `arrival-worker-${suffix}@example.invalid`, role: "worker" });
+    const clientToken = signToken({ id: client.id, email: `arrival-client-${suffix}@example.invalid`, role: "client" });
     const location = {
       lat: -33.45,
       lng: -70.66,
@@ -70,7 +91,56 @@ async function main() {
       timestamp: Date.now(),
     };
 
-    let response = await request(`services/${service.id}/arrive`, token, location);
+    let response = await request("services", clientToken, {
+      title: "Freight without selected pickup",
+      description: "A freight request missing a valid map selection",
+      categoryId: freightCategory.id,
+      originAddress: "Typed pickup address",
+      destinationAddress: "Typed delivery address",
+      paymentMethod: "cash",
+    });
+    assert.equal(response.status, 400, "new freight requests require valid pickup coordinates");
+    assert.match((await response.json()).error, /Google Maps/);
+
+    response = await request(`services/${freightService.id}/confirm-freight-origin`, token, {
+      lat: -33.45,
+      lng: -70.66,
+    });
+    assert.equal(response.status, 403, "workers cannot set a freight origin");
+
+    response = await request(`services/${freightService.id}/arrive`, token, location);
+    assert.equal(response.status, 400, "arrival stays blocked until a freight origin is confirmed");
+    assert.match((await response.json()).error, /ubicación/);
+
+    response = await request(`services/${freightService.id}/confirm-freight-origin`, clientToken, {
+      lat: 91,
+      lng: -70.66,
+    });
+    assert.equal(response.status, 400, "invalid origin coordinates are rejected");
+
+    response = await request(`services/${freightService.id}/confirm-freight-origin`, clientToken, {
+      lat: -33.45,
+      lng: -70.66,
+    });
+    const confirmedFreight = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(confirmedFreight));
+    assert.equal(confirmedFreight.lat, -33.45);
+    assert.equal(confirmedFreight.lng, -70.66);
+
+    response = await request(`services/${freightService.id}/confirm-freight-origin`, clientToken, {
+      lat: -33.46,
+      lng: -70.67,
+    });
+    assert.equal(response.status, 409, "the client cannot replace a confirmed origin");
+
+    response = await request(`services/${freightService.id}/arrive`, token, {
+      ...location,
+      lat: -33.45,
+      lng: -70.66,
+    });
+    assert.equal(response.status, 200, "a confirmed origin enables the existing arrival checks");
+
+    response = await request(`services/${service.id}/arrive`, token, location);
     assert.equal(response.status, 409);
     assert.match((await response.json()).error, /10 minutos/);
 
@@ -137,6 +207,15 @@ async function main() {
       await db.delete(messagesTable).where(eq(messagesTable.serviceId, serviceId));
       await db.delete(notificationsTable).where(eq(notificationsTable.relatedId, serviceId));
       await db.delete(servicesTable).where(eq(servicesTable.id, serviceId));
+    }
+    if (freightServiceId != null) {
+      clearArrivalAutoStartTimer(freightServiceId);
+      await db.delete(messagesTable).where(eq(messagesTable.serviceId, freightServiceId));
+      await db.delete(notificationsTable).where(eq(notificationsTable.relatedId, freightServiceId));
+      await db.delete(servicesTable).where(eq(servicesTable.id, freightServiceId));
+    }
+    if (freightCategoryId != null) {
+      await db.delete(categoriesTable).where(eq(categoriesTable.id, freightCategoryId));
     }
     for (const userId of userIds) await db.delete(usersTable).where(eq(usersTable.id, userId));
     await pool.end();

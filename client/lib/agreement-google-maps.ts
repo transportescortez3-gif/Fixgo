@@ -19,6 +19,7 @@ type AgreementGoogleMapsInput = {
   address?: string | null;
   lat?: number | null;
   lng?: number | null;
+  freightStage?: "pickup" | "delivery";
   isMe: boolean;
   freeCancelActive: boolean;
   addressHidden: boolean;
@@ -51,7 +52,7 @@ export function getAgreementGoogleMapsActions(
   const isFreight = input.isFreightService || !!originAddress || !!destinationAddress;
 
   if (isFreight) {
-    return [
+    const actions = [
       ...(originAddress
         ? [{
             key: "pickup" as const,
@@ -69,6 +70,9 @@ export function getAgreementGoogleMapsActions(
           }]
         : []),
     ];
+    return input.freightStage
+      ? actions.filter((action) => action.key === input.freightStage)
+      : actions;
   }
 
   const hasCoords = typeof input.lat === "number" && typeof input.lng === "number";
@@ -94,7 +98,7 @@ export function getAgreementWazeActions(
   const isFreight = input.isFreightService || !!originAddress || !!destinationAddress;
 
   if (isFreight) {
-    return [
+    const actions = [
       ...(originAddress
         ? [{
             key: "pickup" as const,
@@ -112,6 +116,9 @@ export function getAgreementWazeActions(
           }]
         : []),
     ];
+    return input.freightStage
+      ? actions.filter((action) => action.key === input.freightStage)
+      : actions;
   }
 
   const hasCoords = typeof input.lat === "number" && typeof input.lng === "number";

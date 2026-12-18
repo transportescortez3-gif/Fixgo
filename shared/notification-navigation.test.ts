@@ -7,18 +7,18 @@ import {
 
 assert.equal(
   getServiceNotificationPath(FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE, 42),
-  "/services/42?openChat=1",
-  "the grace-period push carries a chat-opening intent",
+  "/?focusServiceId=42",
+  "the grace-period push opens Home focused on the service",
 );
 assert.equal(
   getServiceNotificationPath(FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE, 42, "in_progress"),
-  "/services/42?openChat=1",
-  "active assigned work can open its chat",
+  "/?focusServiceId=42",
+  "active work stays focused on Home without opening chat",
 );
 assert.equal(
   getServiceNotificationPath(FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE, 42, "completed"),
-  "/services/42",
-  "closed work falls back to its detail without opening chat",
+  "/?focusServiceId=42",
+  "closed work still returns to Home without opening an unrelated chat",
 );
 assert.equal(
   getServiceNotificationPath("service_accepted", 42, "in_progress"),

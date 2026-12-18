@@ -1,26 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { createPortal } from "react-dom";
-import { Capacitor } from "@capacitor/core";
 import { canEnterWorkerPriceComposer, type ChatEntryMode } from "@/lib/worker-negotiation";
-import {
-  getAgreementGoogleMapsActions,
-  getAgreementWazeActions,
-} from "@/lib/agreement-google-maps";
-
-async function openExternalUrl(url: string) {
-  try {
-    if (Capacitor.isNativePlatform()) {
-      const { Browser } = await import("@capacitor/browser");
-      await Browser.open({ url });
-      return;
-    }
-  } catch (e) {
-    console.warn("[openExternalUrl] native open failed, falling back to window.open", e);
-  }
-  try { window.open(url, "_blank", "noopener,noreferrer"); }
-  catch { window.location.href = url; }
-}
 import { useAuth } from "@/hooks/use-auth";
 import {
   getGetServiceQueryKey,
@@ -43,7 +24,7 @@ import { useSocket, getSocket } from "@/hooks/use-socket";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Check, CheckCheck, CheckCircle, Loader2, Lock, Send, ThumbsDown,
-  DollarSign, RefreshCw, Phone, PhoneMissed, X, ArrowLeft, Handshake, MapPin, Navigation,
+  DollarSign, RefreshCw, Phone, PhoneMissed, X, ArrowLeft, Handshake, MapPin,
   Landmark, Copy, ShieldCheck, Receipt, Paperclip, FileText, Image as ImageIcon,
   Video, Music, Archive, Download, ArrowRight,
 } from "lucide-react";
@@ -319,7 +300,7 @@ export interface ProposalChatSheetProps {
   clientAddress?: string | null;
   clientLat?: number | null;
   clientLng?: number | null;
-  /** Direcciones independientes del flete para su navegación en Google Maps. */
+  /** Direcciones separadas que el chat conserva para mostrar contexto del flete. */
   originAddress?: string | null;
   destinationAddress?: string | null;
   isFreightService?: boolean;
@@ -1885,8 +1866,6 @@ export function ProposalChatSheet({
                     </div>
                   );
                 }
-                const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(locAddress)}&travelmode=driving`;
-                const wazeUrl = `https://waze.com/ul?q=${encodeURIComponent(locAddress)}&navigate=yes`;
                 return (
                   <div key={m.id} className="flex justify-center my-3">
                     <div
@@ -1905,29 +1884,6 @@ export function ProposalChatSheet({
                       <div className="px-3 py-3">
                         <p className="text-[13px] text-white/90 leading-snug break-words">{locAddress}</p>
                       </div>
-                      {locAddress && (
-                        <div className="flex" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
-                          <button
-                            type="button"
-                            onClick={() => openExternalUrl(gmapsUrl)}
-                            className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                            style={{ background: "hsl(213 100% 38%)" }}
-                          >
-                            <Navigation className="w-3.5 h-3.5" />
-                            Google Maps
-                          </button>
-                          <div style={{ width: 1, background: "rgba(255,255,255,0.07)" }} />
-                          <button
-                            type="button"
-                            onClick={() => openExternalUrl(wazeUrl)}
-                            className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                            style={{ background: "hsl(195 100% 35%)" }}
-                          >
-                            <Navigation className="w-3.5 h-3.5" />
-                            Waze
-                          </button>
-                        </div>
-                      )}
                     </div>
                   </div>
                 );
@@ -1951,38 +1907,8 @@ export function ProposalChatSheet({
 
               /* ── Tarjeta de ACUERDO (cliente confirmó) ── */
               if (isAgree && agreementData) {
-                const hasCoords = typeof agreementData.lat === "number" && typeof agreementData.lng === "number";
-                const lat = agreementData.lat as number;
-                const lng = agreementData.lng as number;
                 const addr = agreementData.address || "";
-                const isFreightAgreement = !!isFreightService || !!originAddress || !!destinationAddress;
                 const agreementAddressHidden = !isClient && !workerSelfieCompleted;
-                const googleMapsActions = getAgreementGoogleMapsActions({
-                  isFreightService: isFreightAgreement,
-                  originAddress,
-                  destinationAddress,
-                  address: addr,
-                  lat: hasCoords ? lat : null,
-                  lng: hasCoords ? lng : null,
-                  isMe,
-                  freeCancelActive,
-                  addressHidden: agreementAddressHidden,
-                });
-                const wazeActions = getAgreementWazeActions({
-                  isFreightService: isFreightAgreement,
-                  originAddress,
-                  destinationAddress,
-                  address: addr,
-                  lat: hasCoords ? lat : null,
-                  lng: hasCoords ? lng : null,
-                  isMe,
-                  freeCancelActive,
-                  addressHidden: agreementAddressHidden,
-                });
-                const showAgreementNavigation = !isMe
-                  && !freeCancelActive
-                  && !agreementAddressHidden
-                  && (googleMapsActions.length > 0 || wazeActions.length > 0);
                 return (
                   <div key={m.id} className={`flex ${isMe ? "justify-end" : "justify-start"} mb-2`}>
                     <div
@@ -2064,92 +1990,6 @@ export function ProposalChatSheet({
                           </span>
                         </div>
                       </div>
-                      {showAgreementNavigation && (
-                        <div
-                          className={isFreightAgreement ? "space-y-1.5" : "flex"}
-                          style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}
-                        >
-                          {isFreightAgreement ? (
-                            <>
-                              {googleMapsActions.length > 0 && (
-                                <div className="flex">
-                                  {googleMapsActions.map((action, actionIndex) => (
-                                    <button
-                                      key={action.key}
-                                      type="button"
-                                      aria-label={action.ariaLabel}
-                                      onClick={() => openExternalUrl(action.url)}
-                                      className="flex-1 py-2.5 px-1 text-[12px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                                      style={{
-                                        background: "hsl(213 100% 38%)",
-                                        borderRight: actionIndex === 0 && googleMapsActions.length > 1
-                                          ? "1px solid rgba(255,255,255,0.07)"
-                                          : undefined,
-                                      }}
-                                    >
-                                      <Navigation className="w-3.5 h-3.5 shrink-0" />
-                                      {action.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                              {wazeActions.length > 0 && (
-                                <div className="flex">
-                                  {wazeActions.map((action, actionIndex) => (
-                                    <button
-                                      key={action.key}
-                                      type="button"
-                                      aria-label={action.ariaLabel}
-                                      onClick={() => openExternalUrl(action.url)}
-                                      className="flex-1 py-2.5 px-1 text-[12px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                                      style={{
-                                        background: "hsl(195 100% 35%)",
-                                        borderRight: actionIndex === 0 && wazeActions.length > 1
-                                          ? "1px solid rgba(255,255,255,0.07)"
-                                          : undefined,
-                                      }}
-                                    >
-                                      <Navigation className="w-3.5 h-3.5 shrink-0" />
-                                      {action.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                aria-label={googleMapsActions[0]?.ariaLabel}
-                                onClick={() => {
-                                  const action = googleMapsActions[0];
-                                  if (action) void openExternalUrl(action.url);
-                                }}
-                                disabled={googleMapsActions.length === 0}
-                                className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95 disabled:opacity-60"
-                                style={{ background: "hsl(213 100% 38%)" }}
-                              >
-                                <Navigation className="w-3.5 h-3.5" />
-                                Google Maps
-                              </button>
-                              <div style={{ width: 1, background: "rgba(255,255,255,0.07)" }} />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const action = wazeActions[0];
-                                  if (action) void openExternalUrl(action.url);
-                                }}
-                                disabled={wazeActions.length === 0}
-                                className="flex-1 py-2.5 text-[13px] font-bold text-white flex items-center justify-center gap-1.5 transition active:scale-95"
-                                style={{ background: "hsl(195 100% 35%)" }}
-                              >
-                                <Navigation className="w-3.5 h-3.5" />
-                                Waze
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
                     </div>
                   </div>
                 );

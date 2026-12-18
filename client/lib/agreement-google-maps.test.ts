@@ -29,6 +29,16 @@ assert.equal(freightActions[0].url.includes(addresses.destination), false);
 assert.equal(freightActions[1].url.includes(addresses.origin), false);
 assert.equal(new URL(freightActions[0].url).searchParams.get("api"), "1");
 assert.equal(new URL(freightActions[1].url).searchParams.get("travelmode"), "driving");
+assert.deepEqual(
+  getAgreementGoogleMapsActions({ ...visibleFreight, freightStage: "pickup" }).map((action) => action.key),
+  ["pickup"],
+  "only pickup navigation appears before a valid arrival",
+);
+assert.deepEqual(
+  getAgreementGoogleMapsActions({ ...visibleFreight, freightStage: "delivery" }).map((action) => action.key),
+  ["delivery"],
+  "delivery navigation appears only after the arrival stage",
+);
 
 const partialFreightActions = getAgreementGoogleMapsActions({
   ...visibleFreight,
@@ -62,6 +72,14 @@ assert.deepEqual(wazeFreightActions.map((action) => action.ariaLabel), [
   "Ir a recogida en Waze",
   "Ir a entrega en Waze",
 ]);
+assert.deepEqual(
+  getAgreementWazeActions({ ...visibleFreight, freightStage: "pickup" }).map((action) => action.key),
+  ["pickup"],
+);
+assert.deepEqual(
+  getAgreementWazeActions({ ...visibleFreight, freightStage: "delivery" }).map((action) => action.key),
+  ["delivery"],
+);
 
 const partialWazeFreightActions = getAgreementWazeActions({
   ...visibleFreight,

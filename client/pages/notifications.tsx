@@ -85,6 +85,12 @@ export default function Notifications() {
   const handleCardClick = async (notification: any) => {
     if (!notification.relatedId) return;
 
+    if (notification.type === FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE) {
+      if (!notification.isRead) handleMarkRead(notification.id);
+      navigate(getServiceNotificationPath(notification.type, notification.relatedId) ?? "/");
+      return;
+    }
+
     if (notification.type === "payment") {
       const chatPath = getPaymentAlertChatPath(notification.relatedId);
       if (!chatPath) return;
