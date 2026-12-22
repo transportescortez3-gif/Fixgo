@@ -30,14 +30,15 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const link = event.notification.data?.link || "/notifications";
+  const notificationData = event.notification.data || {};
+  const link = notificationData.link || "/notifications";
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
         if ("focus" in client) {
           client.focus();
-          client.postMessage({ type: "NOTIFICATION_CLICK", link });
+          client.postMessage({ type: "NOTIFICATION_CLICK", link, data: notificationData });
           return;
         }
       }

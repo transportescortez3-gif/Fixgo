@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {
   canAutoOpenServiceChatFromNotification,
+  getAssignedServiceNotificationPath,
+  getDeferredServiceNotificationLink,
   FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
   getServiceNotificationPath,
 } from "./notification-navigation";
@@ -74,6 +76,53 @@ assert.equal(getServiceNotificationPath(FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE, "
 assert.equal(getServiceNotificationPath(FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE, 0), null);
 assert.equal(getServiceNotificationPath("proposal_accepted", "bad/id"), null);
 assert.equal(getServiceNotificationPath("proposal_accepted", "9007199254740992"), null);
+
+const agreementStart = 1_800_000_000_000;
+const agreementDeadline = agreementStart + 10 * 60 * 1000;
+assert.equal(
+  getAssignedServiceNotificationPath(42, "in_progress", null, agreementStart),
+  "/mis-trabajos?chatServiceId=42",
+  "an assigned job opens the chat before the agreement starts the timer",
+);
+assert.equal(
+  getAssignedServiceNotificationPath(42, "in_progress", agreementDeadline, agreementDeadline - 1),
+  "/mis-trabajos?chatServiceId=42",
+  "notifications tapped during the ten-minute grace period open the chat",
+);
+assert.equal(
+  getAssignedServiceNotificationPath(42, "in_progress", agreementDeadline, agreementDeadline),
+  "/",
+  "the route changes to Home exactly when the grace period expires",
+);
+assert.equal(
+  getAssignedServiceNotificationPath(42, "completed", agreementDeadline, agreementDeadline + 1),
+  "/",
+  "a delayed notification opens Home after its service deadline",
+);
+assert.equal(
+  getAssignedServiceNotificationPath(42, "cancelled", null, agreementStart, 91),
+  "/mis-trabajos?chatServiceId=42",
+  "notifications for an assigned service still open its chat before the deadline",
+);
+assert.equal(
+  getAssignedServiceNotificationPath(42, "pending", null, agreementStart),
+  null,
+  "unassigned requests keep their existing notification destination",
+);
+assert.equal(
+  getAssignedServiceNotificationPath(42, "in_progress", "invalid-date", agreementStart),
+  null,
+  "an invalid deadline keeps the existing safe fallback",
+);
+assert.equal(
+  getAssignedServiceNotificationPath("bad/id", "in_progress", null, agreementStart),
+  null,
+);
+assert.equal(
+  getDeferredServiceNotificationLink("new_message", 42, "/services/42?openChat=1"),
+  "/?pushType=new_message&pushRelatedId=42&pushFallback=%2Fservices%2F42%3FopenChat%3D1",
+);
+assert.equal(getDeferredServiceNotificationLink("kyc_approved", 42, "/notifications"), null);
 
 assert.equal(canAutoOpenServiceChatFromNotification("in_progress", true), true);
 assert.equal(canAutoOpenServiceChatFromNotification("accepted", true), true);

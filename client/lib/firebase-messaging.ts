@@ -47,7 +47,10 @@ export async function registerWebPush(): Promise<string | null> {
         registration.showNotification(title, {
           body,
           icon: "/favicon.png",
-          data: { link: payload.fcmOptions?.link || payload.data?.link || "/notifications" },
+          data: {
+            link: payload.fcmOptions?.link || payload.data?.link || "/notifications",
+            ...payload.data,
+          },
         });
       }
     });

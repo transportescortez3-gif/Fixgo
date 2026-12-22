@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useLocation } from "wouter";
 import { handleCallDeepLink } from "./use-call";
+import { resolveAssignedServicePushPath } from "@/lib/push-navigation";
 
 export function useNativeApp() {
   const [location, setLocation] = useLocation();
@@ -14,6 +15,20 @@ export function useNativeApp() {
       if (handleCallDeepLink(rawUrl)) return;
       try {
         const url = new URL(rawUrl);
+        const pushType = url.searchParams.get("pushType");
+        const pushRelatedId = url.searchParams.get("pushRelatedId");
+        if (pushType && pushRelatedId) {
+          url.searchParams.delete("pushType");
+          url.searchParams.delete("pushRelatedId");
+          const fallbackPath = url.pathname + url.search;
+          void resolveAssignedServicePushPath({
+            type: pushType,
+            relatedId: pushRelatedId,
+          }).then((destination) => {
+            setLocation(destination ?? fallbackPath);
+          });
+          return;
+        }
         const path = url.pathname + url.search;
         if (path && path !== "/") setLocation(path);
       } catch {}

@@ -222,12 +222,14 @@ public class FixxerMessagingService extends MessagingService {
         String title = data != null && data.containsKey("title") ? data.get("title") : "Fixgo";
         String body = data != null && data.containsKey("body") ? data.get("body") : "";
         String relatedId = data != null ? data.get("relatedId") : null;
+        String type = data != null ? data.get("type") : null;
 
         Intent openApp = new Intent(this, MainActivity.class);
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (relatedId != null && !relatedId.isEmpty()) {
             openApp.setAction(Intent.ACTION_VIEW);
-            openApp.setData(Uri.parse("fixgo://app/services/" + Uri.encode(relatedId)));
+            openApp.setData(createServiceNotificationUri(
+                    relatedId, type, "worker_arrived".equals(type)));
         }
 
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -268,6 +270,12 @@ public class FixxerMessagingService extends MessagingService {
 
         Intent openApp = new Intent(this, MainActivity.class);
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        String relatedId = data != null ? data.get("relatedId") : null;
+        String type = data != null ? data.get("type") : null;
+        if (relatedId != null && !relatedId.isEmpty() && type != null) {
+            openApp.setAction(Intent.ACTION_VIEW);
+            openApp.setData(createServiceNotificationUri(relatedId, type, true));
+        }
 
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -287,6 +295,23 @@ public class FixxerMessagingService extends MessagingService {
 
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(URGENT_NOTIFICATION_ID, builder.build());
+    }
+
+    private static Uri createServiceNotificationUri(
+            String relatedId,
+            String type,
+            boolean openChatFallback) {
+        Uri.Builder builder = new Uri.Builder()
+                .scheme("fixgo")
+                .authority("app")
+                .appendPath("services")
+                .appendPath(relatedId);
+        if (openChatFallback) builder.appendQueryParameter("openChat", "1");
+        if (type != null && !type.isEmpty()) {
+            builder.appendQueryParameter("pushType", type);
+            builder.appendQueryParameter("pushRelatedId", relatedId);
+        }
+        return builder.build();
     }
 
     private void createCallChannel() {

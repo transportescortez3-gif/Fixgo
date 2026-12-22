@@ -7,8 +7,10 @@ import { createPushTokenSync, PUSH_TOKEN_RETRY_DELAYS } from "@/lib/push-token-s
 import { setPushRegistrationStatus } from "@/lib/push-registration-status";
 import {
   FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
+  isServiceScopedNotificationType,
   getServiceNotificationPath,
 } from "../../shared/notification-navigation";
+import { resolveAssignedServicePushPath, type ServicePushData } from "@/lib/push-navigation";
 
 function reportPushSetupIssue(code: string) {
   const message = `[push] ${code}`;
@@ -84,6 +86,7 @@ const ACTIVE_PUSH_TYPES = new Set([
   "proposal_rejected",
   "service_accepted",
   FREE_CANCEL_EXPIRED_NOTIFICATION_TYPE,
+  "agreement",
 ]);
 
 // No tocar el bridge de permisos durante el primer render nativo. El release
@@ -95,6 +98,14 @@ async function navigateFromPushData(data: Record<string, any>) {
   if (!data?.type) return;
   const type = data.type as string;
   const id = data.relatedId as string | undefined;
+
+  if (id && isServiceScopedNotificationType(type)) {
+    const currentServicePath = await resolveAssignedServicePushPath(data as ServicePushData);
+    if (currentServicePath) {
+      window.location.href = currentServicePath;
+      return;
+    }
+  }
 
   if (type === "subscription_expiry") {
     window.location.href = "/mi-plan";
@@ -127,7 +138,35 @@ async function navigateFromPushData(data: Record<string, any>) {
     } catch {
       window.location.href = getServiceNotificationPath(type, id) ?? `/services/${id}`;
     }
+    return;
   }
+
+  if (isServiceScopedNotificationType(type)) {
+    window.location.href = getServiceNotificationPath(type, id) ?? `/services/${id}`;
+  }
+}
+
+function consumeDeferredWebPush(): (ServicePushData & { fallbackPath: string | null }) | null {
+  const url = new URL(window.location.href);
+  const type = url.searchParams.get("pushType");
+  const relatedId = url.searchParams.get("pushRelatedId");
+  if (!type || !relatedId) return null;
+
+  const requestedFallback = url.searchParams.get("pushFallback");
+  let fallbackPath: string | null = null;
+  if (requestedFallback?.startsWith("/") && !requestedFallback.startsWith("//")) {
+    try {
+      const parsedFallback = new URL(requestedFallback, window.location.origin);
+      if (parsedFallback.origin === window.location.origin) {
+        fallbackPath = parsedFallback.pathname + parsedFallback.search + parsedFallback.hash;
+      }
+    } catch {}
+  }
+  url.searchParams.delete("pushType");
+  url.searchParams.delete("pushRelatedId");
+  url.searchParams.delete("pushFallback");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  return { type, relatedId, fallbackPath };
 }
 
 export function usePushNotifications() {
@@ -141,6 +180,16 @@ export function usePushNotifications() {
     const userId = user.id;
     const isCurrentSession = () => !cancelled
       && localStorage.getItem("fixgo_token") === sessionToken;
+
+    const deferredPush = consumeDeferredWebPush();
+    if (deferredPush) {
+      void resolveAssignedServicePushPath(deferredPush).then((destination) => {
+        if (cancelled) return;
+        const fallback = deferredPush.fallbackPath
+          ?? getServiceNotificationPath(deferredPush.type ?? "", deferredPush.relatedId);
+        window.location.href = destination ?? fallback ?? "/notifications";
+      });
+    }
 
     if (Capacitor.isNativePlatform()) {
       let cleanup: (() => void) | undefined;
@@ -283,7 +332,16 @@ export function usePushNotifications() {
 
       const onSwMessage = (event: MessageEvent) => {
         if (event.data?.type === "NOTIFICATION_CLICK" && event.data.link) {
-          window.location.href = event.data.link;
+          const notificationData = event.data.data as ServicePushData | undefined;
+          if (notificationData?.type && notificationData.relatedId
+            && isServiceScopedNotificationType(notificationData.type)) {
+            void resolveAssignedServicePushPath(notificationData).then((destination) => {
+              if (destination) window.location.href = destination;
+              else window.location.href = event.data.link;
+            });
+          } else {
+            window.location.href = event.data.link;
+          }
         }
       };
       navigator.serviceWorker?.addEventListener("message", onSwMessage);
